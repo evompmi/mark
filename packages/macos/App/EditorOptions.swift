@@ -5,6 +5,8 @@ import MarkTextCore
 struct ViewModes: Equatable {
   var isFocused = false
   var isTypewriter = false
+  /// Shows the Markdown source, where the other two don't apply.
+  var isSource = false
 }
 
 /// The settings, translated for the engine, the page and for reading files.
@@ -46,6 +48,11 @@ enum EditorOptions {
     values["theme"] = ThemeModel.shared.current.id
     values["focusMode"] = modes.isFocused
     values["typewriter"] = modes.isTypewriter
+    for name in ["texMathDollars", "texMathGfm", "texMathSingleBackslash", "texMathDoubleBackslash", "sourceCodeLineNumbers"] {
+      values[name] = preferences.bool(name)
+    }
+    values["codeFontFamily"] = fontFamily("codeFontFamily", fallback: "Menlo, monospace")
+    values["codeFontSize"] = preferences.double("codeFontSize")
     return values
   }
 

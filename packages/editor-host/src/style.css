@@ -23,3 +23,54 @@ body {
   padding-top: calc(50vh - 136px);
   padding-bottom: calc(50vh - 54px);
 }
+
+.source-mode #scroller {
+  display: none;
+}
+
+.source-code {
+  position: absolute;
+  inset: 0;
+}
+
+/* The editor fills the window, so that it only has to draw the visible lines. */
+.source-code .CodeMirror {
+  height: 100%;
+  background: transparent;
+  color: var(--editorColor);
+}
+
+.source-code .CodeMirror-scroll {
+  padding-inline: max(20px, (100% - var(--editorAreaWidth, var(--editor-area-width))) / 2);
+}
+
+.source-code .CodeMirror-lines {
+  padding-block: 50px;
+}
+
+.source-code .CodeMirror-gutters {
+  border-right: none;
+  background: transparent;
+}
+
+.source-code .CodeMirror-cursor {
+  border-left-color: var(--editorColor);
+}
+
+.source-code .CodeMirror-activeline-background,
+.source-code .CodeMirror-activeline-gutter {
+  background: var(--floatHoverColor);
+}
+
+/* The palest value that stays readable in every theme. */
+.source-code .cm-formatting-math {
+  opacity: 0.65;
+}
+
+.source-match {
+  background: var(--highlight-color);
+}
+
+.source-match.current {
+  background: var(--selection-color);
+}

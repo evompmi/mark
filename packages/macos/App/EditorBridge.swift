@@ -97,10 +97,11 @@ final class EditorBridge: NSObject {
   }
 
   /// - Parameter state: Either part of an `EditorState`.
-  func load(_ markdown: String, id: UUID, directory: URL?, options: [String: Any], state: String?) async throws -> EditorSnapshot {
+  func load(_ markdown: String, id: UUID, directory: URL?, options: [String: Any], isSource: Bool, state: String?) async throws -> EditorSnapshot {
     await waitUntilReady()
     let payload: [String: Any] = [
-      "id": id.uuidString, "markdown": markdown, "directory": directory?.path ?? "", "options": options, "state": state ?? "",
+      "id": id.uuidString, "markdown": markdown, "directory": directory?.path ?? "", "options": options,
+      "source": isSource, "state": state ?? "",
     ]
     return try snapshot(from: await call("return window.host.load(payload)", ["payload": payload]), id: id)
   }
@@ -180,10 +181,26 @@ final class EditorBridge: NSObject {
   func setReadOnly(_ isReadOnly: Bool) { send("window.host.setReadOnly(value)", isReadOnly) }
   /// Returns the document as written just before and just after the change.
   func setOptions(_ options: [String: Any], id: UUID) async throws -> (before: String, after: EditorSnapshot) {
-    let reply = try await call("return window.host.setOptions(value)", ["value": options]) as? [String: Any]
+    try change(from: await call("return window.host.setOptions(value)", ["value": options]), id: id)
+  }
+
+  private func change(from reply: Any?, id: UUID) throws -> (before: String, after: EditorSnapshot) {
+    let reply = reply as? [String: Any]
     guard let before = reply?["before"] as? String else { throw EditorError.notResponding }
     return (before, try snapshot(from: reply?["after"], id: id))
   }
+
+  /// Switches between the visual editor and the Markdown source, and returns the document as written
+  /// just before and just after.
+  /// - Parameter savedText: What the source shows if the document still reads `savedMarkdown`.
+  func setSource(_ isSource: Bool, savedText: String, savedMarkdown: String, id: UUID) async throws -> (before: String, after: EditorSnapshot) {
+    let reply = try await call(
+      "return window.host.setSource(show, saved, savedMarkdown)",
+      ["show": isSource, "saved": savedText, "savedMarkdown": savedMarkdown])
+    return try change(from: reply, id: id)
+  }
+
+  func reloadImages() { send("window.host.reloadImages()") }
   func undo() { send("window.host.undo()") }
   func redo() { send("window.host.redo()") }
   func selectAll() { send("window.host.selectAll()") }

@@ -12,7 +12,18 @@ import Observation
   @ObservationIgnored var onSelect: (DocumentModel?) -> Void = { _ in }
   var pane = Pane.files
   var showsTabBar = true
-  var modes = ViewModes() { didSet { tabs.forEach { $0.modes = modes } } }
+  var modes = ViewModes() {
+    didSet {
+      tabs.forEach { $0.modes = modes }
+      if modes.isSource != oldValue.isSource, let current {
+        // The matches are in other places now.
+        Task {
+          await current.finishSaving()
+          if current === self.current { find.documentDidChange(to: current) }
+        }
+      }
+    }
+  }
   let folders = FolderTree(rules: EditorOptions.folderRules)
   let find = FindModel()
   let folderSearch = FolderSearch()
@@ -47,6 +58,7 @@ import Observation
 
   func addEmptyTab() async throws {
     let tab = DocumentModel(files: files)
+    tab.modes = modes
     try await tab.startEmpty()
     insert(tab)
   }
@@ -63,6 +75,7 @@ import Observation
     let path = url.canonicalPath
     let load = opening[path] ?? Task {
       let tab = DocumentModel(files: files)
+      tab.modes = modes
       try await tab.open(url)
       return tab
     }

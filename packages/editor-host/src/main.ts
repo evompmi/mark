@@ -29,6 +29,7 @@ import {
 } from '../../desktop/src/renderer/src/util/tocNavigation'
 import { type Appearance, applyStyles, themeOptions } from './appearance'
 import { type Heading, request, type SearchState } from './bridge'
+import { samePlace, type SearchOptions, SourceEditor, type SourceState } from './source'
 import './style.css'
 
 interface DocumentPayload {
@@ -37,6 +38,8 @@ interface DocumentPayload {
   /** Folder that relative image paths start from; empty for an unsaved document. */
   directory: string
   options: Partial<IMuyaOptions>
+  /** Whether to show the Markdown source. */
+  source: boolean
   /** A `ViewState` or `EditorState` as JSON, to continue where another page stopped. */
   state: string
 }
@@ -45,6 +48,8 @@ interface ViewState {
   selection: ReturnType<Muya['getSelectionState']>
   folds: ReturnType<Muya['getHeadingFoldState']>
   scrollTop: number
+  /** The place in the source, while that is shown. */
+  source?: Partial<SourceState>
 }
 
 interface EditorState extends ViewState {
@@ -56,12 +61,6 @@ interface EditorState extends ViewState {
 interface Position {
   line: number
   ch: number
-}
-
-interface SearchOptions {
-  isCaseSensitive: boolean
-  isWholeWord: boolean
-  isRegexp: boolean
 }
 
 interface Snapshot {
@@ -129,6 +128,11 @@ let appearance: Appearance | null = null
 // Loading a document also reports changes, and those are not the user's.
 let isLoading = false
 
+/** While this exists, its text is the document and Muya waits behind it. */
+let source: SourceEditor | null = null
+/** What Muya showed when the source took its place. */
+let hiddenView: ViewState | null = null
+
 let keysSeen = 0
 window.addEventListener('keydown', () => keysSeen++, true)
 
@@ -142,7 +146,7 @@ const focusedField = () => {
 const snapshot = (): Snapshot => {
   if (!muya) throw new Error('No document is loaded.')
   muya.flush()
-  const markdown = muya.getMarkdown()
+  const markdown = source ? source.text : muya.getMarkdown()
   return { id: documentId, markdown, words: wordCount(markdown).word }
 }
 
@@ -156,7 +160,9 @@ let outlineTimer = 0
 
 const sendOutline = () => {
   if (!muya) return
-  const next = muya.getTOC().map(({ slug, content, lvl }) => ({ id: slug, text: content, level: lvl }))
+  const next = source
+    ? source.outline()
+    : muya.getTOC().map(({ slug, content, lvl }) => ({ id: slug, text: content, level: lvl }))
   if (JSON.stringify(next) === JSON.stringify(headings)) return
   headings = next
   void request('outlineChanged', { headings })
@@ -176,7 +182,10 @@ const updateActiveHeading = (caretTop: number) => {
     // A folded heading has no position.
     top: elements[index]?.getClientRects().length ? elements[index].getBoundingClientRect().top : null
   }))
-  const id = findActiveHeadingSlug(positions, caretTop) ?? ''
+  setActiveHeading(findActiveHeadingSlug(positions, caretTop) ?? '')
+}
+
+const setActiveHeading = (id: string) => {
   if (id === activeHeading) return
   activeHeading = id
   void request('activeHeadingChanged', { id })
@@ -254,11 +263,17 @@ const patternError = (pattern: string): SearchState['error'] => {
 // MARK: State
 
 /** What the reader sees, apart from the text itself. */
-const viewState = (): ViewState => ({
-  selection: muya?.getSelectionState() ?? null,
-  folds: muya?.getHeadingFoldState() ?? [],
-  scrollTop: scroller.scrollTop
-})
+const viewState = (): ViewState => {
+  if (source && hiddenView) {
+    const { anchor, head, scrollTop } = source.state(false)
+    return { ...hiddenView, source: { anchor, head, scrollTop } }
+  }
+  return {
+    selection: muya?.getSelectionState() ?? null,
+    folds: muya?.getHeadingFoldState() ?? [],
+    scrollTop: scroller.scrollTop
+  }
+}
 
 const restoreView = (editor: Muya, { selection, folds, scrollTop }: ViewState) => {
   editor.setHeadingFoldState(folds)
@@ -266,6 +281,28 @@ const restoreView = (editor: Muya, { selection, folds, scrollTop }: ViewState) =
   if (selection) editor.setSelection(selection)
   editor.flush()
   scroller.scrollTop = scrollTop
+}
+
+// MARK: Source code
+
+const openSource = (state: SourceState, readOnly: boolean) => {
+  hiddenView = viewState()
+  document.body.classList.add('source-mode')
+  source = new SourceEditor(state, appearance, readOnly, {
+    changed() {
+      void request('changed', null)
+      scheduleOutline()
+    },
+    searchChanged: (search) => void request('searchChanged', search),
+    activeHeadingChanged: setActiveHeading
+  })
+}
+
+const closeSource = () => {
+  source?.close()
+  source = null
+  hiddenView = null
+  document.body.classList.remove('source-mode')
 }
 
 // MARK: Appearance
@@ -287,6 +324,7 @@ const applyAppearance = (next: Appearance) => {
   const previous = appearance
   appearance = next
   applyStyles(next)
+  source?.applyAppearance(next)
   scroller.dir = next.textDirection
   if (!muya) return
   muya.setFocusMode(next.focusMode)
@@ -351,11 +389,19 @@ const host = {
       documentId = payload.id
       window.DIRNAME = payload.directory || undefined
       const state = payload.state ? (JSON.parse(payload.state) as Partial<EditorState>) : null
+      closeSource()
       muya = createEditor(payload, state?.blocks)
       headings = []
       activeHeading = ''
       if (state?.history) muya.setHistory(state.history)
       if (state) restoreView(muya, state as ViewState)
+      if (payload.source) {
+        const start = { line: 0, ch: 0 }
+        openSource(
+          { entered: payload.markdown, anchor: start, head: start, scrollTop: 0, ...state?.source, text: payload.markdown },
+          payload.options.readOnly === true
+        )
+      }
       sendOutline()
       return snapshot()
     } finally {
@@ -372,12 +418,62 @@ const host = {
     const current = snapshot()
     if (!muya) throw new Error('No document is loaded.')
     const view = viewState()
-    const state: EditorState = { ...view, blocks: muya.getState(), history: muya.getHistory() }
+    const state: EditorState = {
+      ...view,
+      source: source?.state(true),
+      blocks: muya.getState(),
+      history: muya.getHistory()
+    }
     return { ...current, view: JSON.stringify(view), state: JSON.stringify(state) }
   },
 
   setReadOnly(readOnly: boolean) {
     muya?.setReadOnly(readOnly)
+    source?.setReadOnly(readOnly)
+  },
+
+  /**
+   * Switches between the visual editor and the Markdown source. Returns the document as written
+   * just before and just after.
+   * @param saved The text of the file, which the source shows if the document still reads `savedMarkdown`.
+   */
+  setSource(show: boolean, saved: string, savedMarkdown: string): { before: string; after: Snapshot } {
+    const before = snapshot().markdown
+    if (!muya || show === (source !== null)) return { before, after: snapshot() }
+    isLoading = true
+    try {
+      if (show) {
+        const text = before === savedMarkdown ? saved : before
+        const caret = muya.getCursorOffset()
+        const place = (position: Position | null | undefined) =>
+          position ? samePlace(position, before, text) : { line: 0, ch: 0 }
+        runSearch((editor) => editor.setSearchVisible(false))
+        openSource(
+          { text, entered: text, anchor: place(caret?.anchor), head: place(caret?.focus), scrollTop: 0 },
+          muya.isReadOnly
+        )
+        source!.reveal()
+      } else {
+        const { text, entered, selection } = source!
+        closeSource()
+        // Without changes, the undo steps still fit.
+        if (text !== entered) muya.replaceContent(text)
+        const markdown = muya.getMarkdown()
+        muya.focus()
+        muya.setCursorByOffset({
+          anchor: samePlace(selection.anchor, text, markdown),
+          focus: samePlace(selection.focus, text, markdown)
+        })
+        muya.flush()
+        const node = document.getSelection()?.anchorNode
+        const element = node instanceof Element ? node : node?.parentElement
+        if (element && scroller.contains(element)) scrollToCenter(element)
+      }
+      sendOutline()
+      return { before, after: snapshot() }
+    } finally {
+      isLoading = false
+    }
   },
 
   /**
@@ -386,6 +482,11 @@ const host = {
    */
   reload(markdown: string, expected: string | null): Snapshot | null {
     if (!muya || (expected !== null && snapshot().markdown !== expected)) return null
+    if (source) {
+      source.replaceText(markdown)
+      sendOutline()
+      return snapshot()
+    }
     isLoading = true
     try {
       const caret = muya.getCursorOffset()
@@ -402,6 +503,7 @@ const host = {
 
   /** Selects a range of the Markdown source and scrolls to it. */
   select(anchor: Position, focus: Position) {
+    if (source) return source.select(anchor, focus)
     if (!muya) return
     isLoading = true
     try {
@@ -419,17 +521,22 @@ const host = {
   },
 
   revealHeading(id: string) {
+    if (source) return source.revealHeading(id)
     const element = headingElements()[headings.findIndex((heading) => heading.id === id)]
     if (!element) return
     muya?.revealElement(element)
     scrollTo(getTocHeadingScrollTop(scroller, element))
   },
 
-  selectedText: () => muya?.getSearchSelection() ?? '',
+  selectedText: () => source ? source.selectedText : muya?.getSearchSelection() ?? '',
 
   /** An empty text removes the highlights. `select` moves to the first match after the caret. */
   search(text: string, options: SearchOptions, select: boolean): SearchState {
     const error = text && options.isRegexp ? patternError(text) : undefined
+    if (source) {
+      const state = source.search(error ? '' : text, options, select)
+      return error ? { ...state, error } : state
+    }
     const state = runSearch((editor) => {
       editor.setSearchVisible(true)
       editor.search(error ? '' : text, { ...options, selectHighlight: select })
@@ -439,12 +546,14 @@ const host = {
   },
 
   find(direction: 'previous' | 'next'): SearchState {
+    if (source) return source.find(direction)
     const state = runSearch((editor) => editor.find(direction))
     revealMatch()
     return state
   },
 
   replace(replacement: string, options: SearchOptions, all: boolean): SearchState {
+    if (source) return source.replace(replacement, all)
     const state = runSearch((editor) =>
       editor.replace(replacement, { ...options, isSingle: !all, fromSelection: true }))
     revealMatch()
@@ -452,7 +561,8 @@ const host = {
   },
 
   endSearch() {
-    runSearch((editor) => editor.setSearchVisible(false))
+    if (source) source.endSearch()
+    else runSearch((editor) => editor.setSearchVisible(false))
   },
 
   keysSeen: () => keysSeen,
@@ -460,6 +570,10 @@ const host = {
   /** After Save As, relative images start from the new folder. */
   setDirectory(directory: string) {
     window.DIRNAME = directory || undefined
+    muya?.invalidateImageCache()
+  },
+
+  reloadImages() {
     muya?.invalidateImageCache()
   },
 
@@ -477,18 +591,21 @@ const host = {
   },
 
   undo() {
-    if (focusedField()) document.execCommand('undo')
+    if (source) source.undo()
+    else if (focusedField()) document.execCommand('undo')
     else muya?.undo()
   },
 
   redo() {
-    if (focusedField()) document.execCommand('redo')
+    if (source) source.redo()
+    else if (focusedField()) document.execCommand('redo')
     else muya?.redo()
   },
 
   selectAll() {
     const field = focusedField()
-    if (field) field.select()
+    if (source) source.selectAll()
+    else if (field) field.select()
     else muya?.selectAll()
   },
 

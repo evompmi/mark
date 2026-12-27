@@ -16,8 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     UserDefaults.standard.register(defaults: Preferences.defaults.merging(["WebContinuousSpellCheckingEnabled": true]) { $1 })
+    // The system would add a second Enter Full Screen command.
+    UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
     NSWindow.allowsAutomaticWindowTabbing = false
-    NSApp.mainMenu = MainMenu.make(recentDocuments: recentMenu.menu)
+    let menu = MainMenu.make(recentDocuments: recentMenu.menu)
+    NSApp.mainMenu = menu
+    Shortcuts.read(menu)
     ThemeModel.shared.current = Theme.chosen
     appliedOptions = EditorOptions.engine as NSDictionary
     Preferences.shared.onChange = { [weak self] in self?.scheduleSettings() }
@@ -25,12 +29,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       Task { @MainActor in self?.scheduleSettings() }
     }
     // Before the system opens the files that the app was started with.
-    if !isRunningTests { restoreSession() }
+    if !Self.isRunningTests { restoreSession() }
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // Tests run in the background, where they can't catch what the user is typing.
-    if isRunningTests { NSApp.setActivationPolicy(.accessory) } else { NSApp.activate() }
+    if Self.isRunningTests { NSApp.setActivationPolicy(.accessory) } else { NSApp.activate() }
   }
 
   func applicationDidResignActive(_ notification: Notification) { session?.schedule() }
@@ -55,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applySettings() async {
     ThemeModel.shared.current = Theme.chosen
+    Shortcuts.apply()
     windows.forEach { $0.settingsDidChange() }
     EditorBridge.settingsDidChange()
     let options = EditorOptions.engine
@@ -116,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: Opening
 
-  func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { !isRunningTests && windows.isEmpty }
+  func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { !Self.isRunningTests && windows.isEmpty }
 
   func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
     newWindow(nil)
@@ -125,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func application(_ application: NSApplication, open urls: [URL]) { open(urls) }
 
-  private var isRunningTests: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
+  static var isRunningTests: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
 
   @objc func newWindow(_ sender: Any?) {
     let controller = addWindow()

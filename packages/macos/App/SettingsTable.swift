@@ -39,6 +39,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   case editing = "Editing"
   case files = "Files & Saving"
   case markdown = "Markdown"
+  case shortcuts = "Shortcuts"
 
   var id: String { rawValue }
 
@@ -49,6 +50,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .editing: "pencil"
     case .files: "doc"
     case .markdown: "number"
+    case .shortcuts: "command"
     }
   }
 
@@ -133,6 +135,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             .toggle("trimUnnecessaryCodeBlockEmptyLines", "Remove empty lines at the start and end"),
           ]),
         SettingsSection(
+          title: "Source Code",
+          settings: [.toggle("sourceCodeLineNumbers", "Show line numbers", note: "In Source Code Mode.")]),
+        SettingsSection(
           title: "Hints",
           settings: [
             .toggle("hideQuickInsertHint", "Hide the quick insert hint"),
@@ -179,6 +184,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             .choice("trimTrailingNewline", "Empty lines at the end", [("Remove", 0), ("Keep one", 1), ("As in the file", 2), ("Don’t change", 3)]),
           ]),
       ]
+    // These come from the menus.
+    case .shortcuts: []
     case .markdown:
       [
         SettingsSection(

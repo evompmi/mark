@@ -31,7 +31,13 @@ struct Notice: Equatable {
   private(set) var isReadOnly = false
   /// Increases when `latestMarkdown` changes.
   private(set) var textVersion = 0
-  @ObservationIgnored var modes = ViewModes() { didSet { if modes != oldValue { applyAppearance() } } }
+  @ObservationIgnored var modes = ViewModes() {
+    didSet {
+      guard modes != oldValue else { return }
+      applyAppearance()
+      followSourceMode()
+    }
+  }
   var search = SearchState()
   /// Opened by a single click in the sidebar. The next preview replaces it unless it is edited.
   var isPreview = false
@@ -61,6 +67,14 @@ struct Notice: Equatable {
   @ObservationIgnored private var watcher: PathWatcher?
   @ObservationIgnored private var diskCheck: Task<Void, Never>?
   @ObservationIgnored private let files: DocumentFileStore
+  @ObservationIgnored private var isLoading = false
+  /// Whether the editor shows the Markdown source, and so keeps the text exactly as it is.
+  @ObservationIgnored private(set) var showsSource = false
+  @ObservationIgnored private var isSwitchingSource = false
+  /// The saved version when the source was opened: as in the file, and as the visual editor writes it.
+  @ObservationIgnored private var savedBeforeSource: (text: String, markdown: String)?
+  /// Stands for a saved version that no text is equal to.
+  private static let unknownMarkdown = "\0"
 
   /// What `wake` needs.
   private enum Sleep {
@@ -119,6 +133,40 @@ struct Notice: Equatable {
     await refreshEditedState()
   }
 
+  // MARK: Source code
+
+  /// Brings the editor in line with `modes.isSource`.
+  private func followSourceMode() {
+    guard modes.isSource != showsSource, isAwake, !isLoading, !isSwitchingSource else { return }
+    isSwitchingSource = true
+    // The two editors write the text differently, so a save must not see half of each.
+    let previous = lastSave
+    lastSave = Task {
+      _ = await previous?.result
+      defer { isSwitchingSource = false }
+      while modes.isSource != showsSource, isAwake, !isLoading { try await switchSource() }
+      await refreshEditedState()
+    }
+  }
+
+  private func switchSource() async throws {
+    guard let bridge else { return }
+    let isSource = modes.isSource
+    let (before, after) = try await bridge.setSource(isSource, savedText: savedText, savedMarkdown: savedMarkdown, id: id)
+    showsSource = isSource
+    if isSource {
+      savedBeforeSource = (savedText, savedMarkdown)
+      if savedMarkdown != Self.unknownMarkdown { savedMarkdown = savedText }
+    } else {
+      if before.hasSameBytes(as: savedMarkdown) {
+        savedMarkdown = after.markdown
+      } else if let saved = savedBeforeSource, saved.text.hasSameBytes(as: savedMarkdown) {
+        savedMarkdown = saved.markdown
+      }
+      savedBeforeSource = nil
+    }
+  }
+
   // MARK: Sleeping
 
   var isAwake: Bool { sleep == nil && waking == nil && bridge != nil }
@@ -136,7 +184,10 @@ struct Notice: Equatable {
   private func load(_ text: String, at url: URL?, state: String?) async throws -> EditorSnapshot {
     var options = EditorOptions.engine
     options["readOnly"] = isReadOnly
-    return try await startEditor().load(text, id: id, directory: url?.deletingLastPathComponent(), options: options, state: state)
+    isLoading = true
+    defer { isLoading = false }
+    return try await startEditor().load(
+      text, id: id, directory: url?.deletingLastPathComponent(), options: options, isSource: showsSource, state: state)
   }
 
   /// Gives a sleeping document an editor at once. The text follows, and typed keys wait for it.
@@ -157,7 +208,12 @@ struct Notice: Equatable {
           try await show(document.text, at: url, state: view)
           accept(document)
         case .text(let view, let full):
-          let snapshot = try await load(latestMarkdown, at: url, state: full ?? view)
+          var text = latestMarkdown
+          if full == nil {
+            showsSource = modes.isSource
+            if showsSource, !hasTextChanges { text = savedText }
+          }
+          let snapshot = try await load(text, at: url, state: full ?? view)
           latestMarkdown = snapshot.markdown
           words = snapshot.words
           // The engine's options can have changed since the document fell asleep.
@@ -165,6 +221,8 @@ struct Notice: Equatable {
         }
         self.sleep = nil
         watchFile()
+        // `waking` must be over first.
+        Task { followSourceMode() }
       } catch {
         self.bridge = nil
         onWakeFailure(error)
@@ -186,10 +244,10 @@ struct Notice: Equatable {
   /// - Parameter isNeeded: Checked last, because the user can return to the document meanwhile.
   func fallAsleep(unless isNeeded: () -> Bool) async {
     await finishSaving()
-    guard isAwake, let bridge else { return }
+    guard isAwake, !isSwitchingSource, let bridge else { return }
     let changesBefore = changeCount
     guard let (snapshot, state) = try? await bridge.state(id: id) else { return }
-    guard isAwake, changeCount == changesBefore, !isNeeded() else { return }
+    guard isAwake, !isSwitchingSource, changeCount == changesBefore, !isNeeded() else { return }
     latestMarkdown = snapshot.markdown
     words = snapshot.words
     hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown)
@@ -227,10 +285,12 @@ struct Notice: Equatable {
   }
 
   private func show(_ text: String, at url: URL?, state: String? = nil) async throws {
+    showsSource = modes.isSource
     let snapshot = try await load(text, at: url, state: state)
     self.url = url
     savedText = text
     didShowSaved(snapshot)
+    followSourceMode()
   }
 
   private func didShowSaved(_ snapshot: EditorSnapshot) {
@@ -435,7 +495,7 @@ struct Notice: Equatable {
     notice = nil
     hasTextChanges = true
     // Text equal to the old saved version is still different from what is on disk now.
-    savedMarkdown = "\0"
+    savedMarkdown = Self.unknownMarkdown
     scheduleAutosave()
   }
 
@@ -470,6 +530,7 @@ extension DocumentModel: EditorBridgeDelegate {
     guard isAwake else { return }
     Task {
       _ = try? await load(latestMarkdown, at: url, state: nil)
+      followSourceMode()
       await refreshEditedState()
       notice = Notice(text: "The editor restarted after a problem. Check your last few words.")
     }

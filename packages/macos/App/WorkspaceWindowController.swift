@@ -124,6 +124,7 @@ final class WorkspaceWindowController: NSWindowController {
     saved.showsTabBar = workspace.showsTabBar
     saved.isFocused = workspace.modes.isFocused
     saved.isTypewriter = workspace.modes.isTypewriter
+    saved.isSource = workspace.modes.isSource
     return saved
   }
 
@@ -133,7 +134,8 @@ final class WorkspaceWindowController: NSWindowController {
     saved.folders.filter(exists).forEach(workspace.folders.add)
     folderOutline.expandedFolders = saved.expandedFolders
     workspace.showsTabBar = saved.showsTabBar
-    workspace.modes = ViewModes(isFocused: saved.isFocused ?? false, isTypewriter: saved.isTypewriter ?? false)
+    workspace.modes = ViewModes(
+      isFocused: saved.isFocused ?? false, isTypewriter: saved.isTypewriter ?? false, isSource: saved.isSource ?? false)
     sidebar.isCollapsed = saved.sidebarWidth == nil
     outline.isCollapsed = saved.outlineWidth == nil || EditorOptions.showsOutlineInSidebar
     split.view.layoutSubtreeIfNeeded()
@@ -558,7 +560,8 @@ extension WorkspaceWindowController: NSMenuItemValidation {
   private func showQuickOpen(folders: [URL]) {
     guard let window else { return }
     let recent = NSDocumentController.shared.recentDocumentURLs.filter { !$0.hasDirectoryPath } + workspace.tabs.compactMap(\.url)
-    QuickOpenPanel.show(over: window, recent: recent, folders: folders) { [weak self] in self?.openFile($0, asPreview: false) }
+    let model = QuickOpenModel(recent: recent, folders: folders) { [weak self] in self?.openFile($0, asPreview: false) }
+    PalettePanel.show(model, over: window)
   }
 
   @objc func toggleReadingMode(_ sender: Any?) {
@@ -573,6 +576,13 @@ extension WorkspaceWindowController: NSMenuItemValidation {
   }
   @objc func toggleFocusMode(_ sender: Any?) { workspace.modes.isFocused.toggle() }
   @objc func toggleTypewriterMode(_ sender: Any?) { workspace.modes.isTypewriter.toggle() }
+  @objc func toggleSourceMode(_ sender: Any?) { workspace.modes.isSource.toggle() }
+  @objc func reloadImages(_ sender: Any?) { bridge?.reloadImages() }
+  @objc func revealCurrentTab(_ sender: Any?) { if let tab = workspace.current { revealInSidebar(tab) } }
+  @objc func showCommandPalette(_ sender: Any?) {
+    guard let window else { return }
+    PalettePanel.show(CommandPalette(commands: Command.all(for: self)), over: window)
+  }
   @objc func toggleTabBar(_ sender: Any?) { workspace.showsTabBar.toggle() }
   @objc func selectNextTab(_ sender: Any?) { selectNeighbor(1) }
   @objc func selectPreviousTab(_ sender: Any?) { selectNeighbor(-1) }
@@ -594,6 +604,7 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     case #selector(toggleOutline): item.title = isOutlineVisible ? "Hide Outline" : "Show Outline"
     case #selector(toggleFocusMode): item.state = workspace.modes.isFocused ? .on : .off
     case #selector(toggleTypewriterMode): item.state = workspace.modes.isTypewriter ? .on : .off
+    case #selector(toggleSourceMode): item.state = workspace.modes.isSource ? .on : .off
     case #selector(toggleTabBar): item.title = workspace.showsTabBar ? "Hide Tab Bar" : "Show Tab Bar"
     case #selector(toggleReadingMode): item.state = workspace.current?.isReadOnly == true ? .on : .off
     default: break
@@ -602,12 +613,14 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     guard window?.attachedSheet == nil else { return false }
     switch item.action {
     case #selector(runEditorCommand) where (item.representedObject as? String)?.hasPrefix("copyAs") == true:
-      return workspace.current != nil && focusedField == nil
-    case #selector(applyFormat), #selector(applyParagraph), #selector(runEditorCommand): return canEdit && focusedField == nil
+      return workspace.current != nil && focusedField == nil && !workspace.modes.isSource
+    case #selector(applyFormat), #selector(applyParagraph), #selector(runEditorCommand): 
+      return canEdit && focusedField == nil && !workspace.modes.isSource
+    case #selector(toggleFocusMode), #selector(toggleTypewriterMode): return !workspace.modes.isSource
     case #selector(saveDocument), #selector(showReplace): return canEdit
     case #selector(saveDocumentAs), #selector(showFind), #selector(findNext), #selector(findPrevious), #selector(toggleReadingMode):
       return workspace.current != nil
-    case #selector(renameDocument): return workspace.current?.url != nil
+    case #selector(renameDocument), #selector(revealCurrentTab): return workspace.current?.url != nil
     case #selector(selectNextTab), #selector(selectPreviousTab): return workspace.tabs.count > 1
     case #selector(selectTab): return item.tag < workspace.tabs.count
     default: return true

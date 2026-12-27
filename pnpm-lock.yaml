@@ -295,9 +295,15 @@ importers:
         specifier: workspace:*
         version: link:../muya
     devDependencies:
+      '@types/codemirror':
+        specifier: ^5.60.18
+        version: 5.60.18
       '@vscode/ripgrep':
         specifier: ^1.18.0
         version: 1.18.0
+      codemirror:
+        specifier: ^5.65.21
+        version: 5.65.21
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

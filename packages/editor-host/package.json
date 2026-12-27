@@ -12,7 +12,9 @@
     "@muyajs/core": "workspace:*"
   },
   "devDependencies": {
+    "@types/codemirror": "^5.60.18",
     "@vscode/ripgrep": "^1.18.0",
+    "codemirror": "^5.65.21",
     "typescript": "^6.0.3",
     "vite": "^8.3.5"
   }

@@ -6,9 +6,8 @@ import Testing
 
 extension AppTests {
 @MainActor @Suite(.serialized) final class SettingsTests: AppTestCase {
-  /// Changes settings without writing to the user's own, and applies them.
   private func use(_ values: [String: Any]) async {
-    UserDefaults.standard.register(defaults: values)
+    for (key, value) in values { Preferences.shared[key] = value }
     await AppDelegate.shared.applySettings()
   }
 

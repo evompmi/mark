@@ -62,6 +62,7 @@ public struct SavedWindow: Codable, Equatable, Sendable {
   // Added later: these must stay optional, or older session files can't be read.
   public var isTypewriter: Bool?
   public var isFocused: Bool?
+  public var isSource: Bool?
 
   public init(frame: CGRect) { self.frame = frame }
 

@@ -30,14 +30,17 @@ struct SettingsView: View {
         .searchable(text: $query, placement: .sidebar, prompt: "Search")
     } detail: {
       let sections = query.isEmpty ? (page ?? .general).sections : Self.sections(matching: query)
-      if sections.isEmpty {
+      let showsShortcuts = query.isEmpty ? page == .shortcuts : !ShortcutsView.entries(matching: query).isEmpty
+      if sections.isEmpty, !showsShortcuts {
         ContentUnavailableView.search(text: query)
       } else {
         Form {
           ForEach(sections) { section in
             Section(section.title) { ForEach(section.settings) { SettingRow(setting: $0) } }
           }
-          if query.isEmpty {
+          if showsShortcuts {
+            ShortcutsView(query: query)
+          } else if query.isEmpty {
             Button("Restore Defaults") { sections.flatMap(\.settings).forEach { Preferences.shared[$0.id] = nil } }
           }
         }

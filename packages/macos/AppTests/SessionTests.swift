@@ -168,10 +168,10 @@ extension AppTests {
   }
 
   @Test func savesAutomaticallyExceptInReadingMode() async throws {
-    let defaults = UserDefaults.standard
     // Registered values aren't written to the user's preferences.
-    defaults.register(defaults: ["autoSave": true, "autoSaveDelay": 100])
-    defer { defaults.register(defaults: Preferences.defaults) }
+    Preferences.shared["autoSave"] = true
+    Preferences.shared["autoSaveDelay"] = 100
+    defer { for key in ["autoSave", "autoSaveDelay"] { Preferences.shared[key] = nil } }
     let url = try await open("text\n")
     try await type("auto ")
     try await waitUntil("saved") { try self.read(url) == "auto text\n" && !model.isEdited }
@@ -186,9 +186,9 @@ extension AppTests {
   }
 
   @Test func automaticSavingNeverReplacesAnotherVersion() async throws {
-    let defaults = UserDefaults.standard
-    defaults.register(defaults: ["autoSave": true, "autoSaveDelay": 100])
-    defer { defaults.register(defaults: Preferences.defaults) }
+    Preferences.shared["autoSave"] = true
+    Preferences.shared["autoSaveDelay"] = 100
+    defer { for key in ["autoSave", "autoSaveDelay"] { Preferences.shared[key] = nil } }
     let url = try await open("base\n")
     try Data("theirs\n".utf8).write(to: url)
     try await type("my ")

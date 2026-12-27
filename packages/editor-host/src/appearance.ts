@@ -14,6 +14,14 @@ export interface Appearance {
   textDirection: 'ltr' | 'rtl'
   focusMode: boolean
   typewriter: boolean
+  // For the source code editor. The visual editor has these among its options.
+  sourceCodeLineNumbers: boolean
+  codeFontFamily: string
+  codeFontSize: number
+  texMathDollars: boolean
+  texMathGfm: boolean
+  texMathSingleBackslash: boolean
+  texMathDoubleBackslash: boolean
 }
 
 // The light theme is the engine's default, which only lacks these two names.

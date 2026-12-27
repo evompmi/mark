@@ -3,12 +3,16 @@ import Observation
 
 /// The user's settings, under MarkText's names and with its defaults. Kept in `UserDefaults`.
 @Observable final class Preferences {
-  static let shared = Preferences()
+  static let shared = Preferences(isTemporary: AppDelegate.isRunningTests)
 
   /// Called after each change.
   @ObservationIgnored var onChange: () -> Void = {}
   // `UserDefaults` doesn't tell views about changes.
   private var version = 0
+  /// Tests use these, so they neither depend on the user's settings nor change them.
+  @ObservationIgnored private var temporaryValues: [String: Any]?
+
+  private init(isTemporary: Bool) { if isTemporary { temporaryValues = [:] } }
 
   static let defaults: [String: Any] = {
     let url = Bundle.main.url(forResource: "DefaultPreferences", withExtension: "json")!
@@ -20,10 +24,11 @@ import Observation
   subscript(key: String) -> Any? {
     get {
       _ = version
+      if let temporaryValues { return temporaryValues[key] ?? Self.defaults[key] }
       return UserDefaults.standard.object(forKey: key)
     }
     set {
-      UserDefaults.standard.set(newValue, forKey: key)
+      if temporaryValues != nil { temporaryValues?[key] = newValue } else { UserDefaults.standard.set(newValue, forKey: key) }
       version += 1
       onChange()
     }

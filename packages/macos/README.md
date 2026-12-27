@@ -29,4 +29,5 @@ Rules to keep:
 - A document can exist without an editor (`DocumentModel.bridge` is `nil`). Use `waitUntilAwake()` before talking to the page.
 - To try session restore without touching your own session, start the app with `--args -sessionFile <path>`.
 - Settings are listed in `App/SettingsTable.swift`, under MarkText's names. Defaults come from `App/DefaultPreferences.json`.
+- Commands and their shortcuts are listed in `App/MainMenu.swift`, also under MarkText's names. The command palette and the shortcut settings read them from there.
 - New properties of `SavedWindow` and `SavedTab` must be optional, or older session files can't be read.
