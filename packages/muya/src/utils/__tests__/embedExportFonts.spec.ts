@@ -24,6 +24,22 @@ describe('embedExportFonts', () => {
         expect(out).not.toContain('format("truetype")');
     });
 
+    // As the production build writes them.
+    it.each([
+        ['a numeric weight', '@font-face{font-family:KaTeX_Main;src:url(/a.woff2)format("woff2");font-weight:700;font-style:normal}'],
+        ['a font that is embedded already', '@font-face{font-family:KaTeX_Main;src:url(data:font/woff2;base64,AAAA)format("woff2");font-weight:700;font-style:normal}'],
+        ['a source at the end', '@font-face{font-family:KaTeX_Main;font-weight:700;font-style:normal;src:url(/a.woff2)format("woff2")}'],
+    ])('embeds the font of a minified rule with %s', (_, css) => {
+        const bold = embedExportFonts(katexCss).match(/@font-face\s*\{[^}]*KaTeX_Main[^}]*\}/)![0].match(/url\([^)]*\)/)![0];
+        const out = embedExportFonts(css);
+
+        expect(out).toContain(`src: ${bold} format("woff2");`);
+        expect(out.match(/url\(/g)).toHaveLength(1);
+        expect(out).not.toMatch(/a\.woff2|AAAA\)/);
+        expect(out).toContain('font-weight:700');
+        expect(out.endsWith('}')).toBe(true);
+    });
+
     it('leaves non @font-face css untouched', () => {
         const out = embedExportFonts('.katex { font-size: 1.21em; }');
         expect(out).toBe('.katex { font-size: 1.21em; }');

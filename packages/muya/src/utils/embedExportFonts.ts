@@ -47,18 +47,20 @@ const FACE_TO_DATA_URI: Record<string, string> = {
     'KaTeX_Size3|normal|normal': KaTeX_Size3_Regular,
     'KaTeX_Size4|normal|normal': KaTeX_Size4_Regular,
     'KaTeX_Typewriter|normal|normal': KaTeX_Typewriter_Regular,
-    'Noto Music|400|normal': NotoMusic_Regular,
     'Noto Music|normal|normal': NotoMusic_Regular,
-    'Noto Sans Math|400|normal': NotoSansMath_Regular,
     'Noto Sans Math|normal|normal': NotoSansMath_Regular,
 };
 
 const FONT_FACE_BLOCK_RE = /@font-face\s*\{[^}]*\}/g;
 // Match through the next semicolon and trim afterward to keep descriptor parsing linear.
-const FAMILY_RE = /font-family:([^;]+);/;
-const WEIGHT_RE = /font-weight:([^;]+);/;
-const STYLE_RE = /font-style:([^;]+);/;
-const SRC_RE = /src:[^;]*;/;
+// Minified CSS has none after the last descriptor.
+const FAMILY_RE = /font-family:([^;}]+)/;
+const WEIGHT_RE = /font-weight:([^;}]+)/;
+const STYLE_RE = /font-style:([^;}]+)/;
+// The build embeds small fonts itself, and a data URI contains semicolons.
+const SRC_RE = /src:(?:url\([^)]*\)|[^;}])*;?/;
+// Minified CSS writes weights as numbers.
+const WEIGHT_NAMES: Record<string, string> = { 400: 'normal', 700: 'bold' };
 const QUOTE_RE = /^["']|["']$/g;
 
 function descriptor(block: string, re: RegExp, fallback: string): string {
@@ -70,7 +72,8 @@ export function embedExportFonts(css: string): string {
         const family = descriptor(block, FAMILY_RE, '');
         if (!family)
             return block;
-        const weight = descriptor(block, WEIGHT_RE, 'normal').toLowerCase();
+        const writtenWeight = descriptor(block, WEIGHT_RE, 'normal').toLowerCase();
+        const weight = WEIGHT_NAMES[writtenWeight] ?? writtenWeight;
         const style = descriptor(block, STYLE_RE, 'normal').toLowerCase();
 
         const dataUri = FACE_TO_DATA_URI[`${family}|${weight}|${style}`];

@@ -65,6 +65,14 @@ extension AppTests {
     #expect(model.notice?.action == .reveal(folder.appending(path: "out.html")))
   }
 
+  /// The page's own address means nothing outside the app.
+  @Test func embedsTheMathFonts() async throws {
+    _ = try await open("$x^2$\n")
+    let page = try await html()
+    let sources = page.matches(of: /@font-face\s*{[^}]*?font-family:\s*"?KaTeX[^}]*?src:\s*url\((.{0,40})/).map { String($0.1) }
+    #expect(sources.count == 20 && sources.allSatisfy { $0.hasPrefix("data:font/woff2;base64,") }, "\(sources)")
+  }
+
   @Test func usesTheOptions() async throws {
     _ = try await open("# One\n\n[TOC]\n\n## Two\n")
     var options = ExportOptions()
