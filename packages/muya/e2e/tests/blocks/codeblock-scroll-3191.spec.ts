@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loadMarkdown, slowType } from '../helpers/keyboard';
+import { lineEndKey, loadMarkdown, slowType } from '../helpers/keyboard';
 import { editor } from '../helpers/selectors';
 
 // #3191: typing near the end of a long, horizontally-scrolled line in a code
@@ -24,7 +24,7 @@ test('continuing to type at the end of a long line keeps the caret in view', asy
     const scroller = page.locator(editor.codeBlock).locator('.mu-code').first();
 
     // Go to the end of the line (the issue's step 2).
-    await page.keyboard.press('End');
+    await page.keyboard.press(lineEndKey());
 
     const maxScroll = await scroller.evaluate((el) => {
         el.scrollLeft = el.scrollWidth;

@@ -92,10 +92,11 @@ describe('offsetInBlockAtPoint', () => {
         expect(offsetInBlockAtPoint(document, block, 240, 'top')).toBe(6);
     });
 
-    it('probes one pixel inside the first line for top and the last line for bottom', () => {
+    it('probes one pixel inside the edges when the line height is normal', () => {
         const muya = boot('alpha\n\nbeta\n');
         const block = content(muya, 'alpha');
         stubRect(block, makeRect(100, 20));
+        block.domNode!.style.lineHeight = 'normal';
 
         const probes: Array<{ x: number; y: number }> = [];
         document.caretPositionFromPoint = (x, y) => {
@@ -106,6 +107,22 @@ describe('offsetInBlockAtPoint', () => {
         offsetInBlockAtPoint(document, block, 50, 'top');
         offsetInBlockAtPoint(document, block, 50, 'bottom');
         expect(probes).toEqual([{ x: 50, y: 101 }, { x: 50, y: 119 }]);
+    });
+
+    it('probes half a line above the bottom edge when the line height is known', () => {
+        const muya = boot('alpha\n\nbeta\n');
+        const block = content(muya, 'alpha');
+        stubRect(block, makeRect(100, 80));
+        block.domNode!.style.lineHeight = '40px';
+
+        const probes: number[] = [];
+        document.caretPositionFromPoint = (_x, y) => {
+            probes.push(y);
+            return { offsetNode: textNodeIn(block.domNode!), offset: 1 } as unknown as CaretPosition;
+        };
+
+        offsetInBlockAtPoint(document, block, 50, 'bottom');
+        expect(probes).toEqual([160]);
     });
 
     it('falls back to caretRangeFromPoint when caretPositionFromPoint is unavailable', () => {

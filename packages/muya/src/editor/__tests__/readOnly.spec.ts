@@ -24,6 +24,14 @@ afterEach(() => {
 });
 
 describe('reading mode', () => {
+    it.each([true, false])('takes over Backspace only while read-only is %s', (readOnly) => {
+        const muya = boot('First document', readOnly);
+        const event = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+        // Dispatched on the root so that no content block handles the editable case.
+        muya.domNode.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(readOnly);
+    });
+
     it('preserves editability across document loads without rewriting connected nodes', () => {
         const muya = boot('First document');
         const observer = new MutationObserver(() => {});

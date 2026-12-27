@@ -143,11 +143,14 @@ export class InlineFormatToolbar extends BaseFloat {
         // Leaving the toolbar starts a short close delay: the pointer crosses a
         // gap to reach the panel, so an immediate close would dismiss it.
         eventCenter.attachDOMEvent(this.container!, 'mouseleave', () => {
-            this._clearColorPanelTimer();
-            this._colorPanelCloseTimer = window.setTimeout(
-                () => this._closeColorPanelNow(),
-                140,
-            );
+            this._scheduleColorPanelClose();
+        });
+        // WebKit can omit mouseleave after a colour is picked, because the
+        // toolbar moves under the pointer.
+        eventCenter.attachDOMEvent(document, 'mouseover', (event) => {
+            const isOutside = event.target instanceof Node && !this.container!.contains(event.target);
+            if (isOutside && this._colorPanelCloseTimer === null)
+                this._scheduleColorPanelClose();
         });
         eventCenter.attachDOMEvent(this.container!, 'mouseenter', () => {
             this._clearColorPanelTimer();
@@ -459,6 +462,14 @@ export class InlineFormatToolbar extends BaseFloat {
         this._clearColorPanelTimer();
         li.classList.add('mu-color-open');
         requestAnimationFrame(() => this._positionColorPanel(li));
+    }
+
+    private _scheduleColorPanelClose() {
+        this._clearColorPanelTimer();
+        this._colorPanelCloseTimer = window.setTimeout(
+            () => this._closeColorPanelNow(),
+            140,
+        );
     }
 
     private _clearColorPanelTimer() {

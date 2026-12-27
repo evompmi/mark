@@ -113,7 +113,7 @@ export class ParagraphFrontButton {
         const { _container: container } = this;
         const { eventCenter } = this.muya;
 
-        const mousemoveHandler = throttle((event: Event) => {
+        const hoverHandler = throttle((event: Event) => {
             if (this._disableListen)
                 return;
             if (!isMouseEvent(event))
@@ -137,12 +137,24 @@ export class ParagraphFrontButton {
                 this.hide();
             }
         }, 300);
-        this._cancelHover = mousemoveHandler.cancel;
+        this._cancelHover = hoverHandler.cancel;
+
+        let pointer: { x: number; y: number } | null = null;
+        const mousemoveHandler = (event: Event) => {
+            // WebKit repeats the last mousemove after content scrolls under a still pointer.
+            if (event.isTrusted && isMouseEvent(event)) {
+                const { clientX: x, clientY: y } = event;
+                if (pointer?.x === x && pointer.y === y)
+                    return;
+                pointer = { x, y };
+            }
+            hoverHandler(event);
+        };
 
         const scrollHandler = (event: Event) => {
             const { target } = event;
             if (target === document || (target instanceof Element && target.contains(this.muya.domNode))) {
-                mousemoveHandler.cancel();
+                hoverHandler.cancel();
                 this.hide();
             }
         };

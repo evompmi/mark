@@ -7,6 +7,14 @@ export function metaKey(): 'Meta' | 'Control' {
     return process.platform === 'darwin' ? 'Meta' : 'Control';
 }
 
+/**
+ * The modifier the engine expects for its own shortcuts. The engine reads the
+ * user agent, which Playwright's device profiles set independently of the host OS.
+ */
+export async function engineModKey(page: Page): Promise<'Meta' | 'Control'> {
+    return await page.evaluate(() => navigator.userAgent.includes('Mac')) ? 'Meta' : 'Control';
+}
+
 // Ctrl+Arrow moves by word on Windows/Linux, not to the line boundary.
 export function lineStartKey(): 'Meta+ArrowLeft' | 'Home' {
     return process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home';

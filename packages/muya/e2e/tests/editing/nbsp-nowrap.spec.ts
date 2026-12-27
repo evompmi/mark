@@ -56,7 +56,8 @@ test('a &nbsp; renders the same width as a regular breaking space (#3840)', asyn
   // in the 1em glyph slot, so the gap equals a normal space rather than 1em.
   const spaceGap = await gapBetweenX(page, 'x x')
   const nbspGap = await gapBetweenX(page, 'x&nbsp;x')
-  expect(nbspGap).toBe(spaceGap)
+  // WebKit snaps ranges inside a text node to whole pixels, but not ranges at its edges.
+  expect(Math.abs(nbspGap - spaceGap)).toBeLessThanOrEqual(1)
 })
 
 test('a visible entity renders at its character width, not a fixed 1em slot (#3840)', async ({ page }) => {
@@ -64,5 +65,5 @@ test('a visible entity renders at its character width, not a fixed 1em slot (#38
   // `&amp;` is the width of a literal "&" rather than the old 1em glyph slot.
   const literalAmp = await gapBetweenX(page, 'x&x')
   const entityAmp = await gapBetweenX(page, 'x&amp;x')
-  expect(entityAmp).toBe(literalAmp)
+  expect(Math.abs(entityAmp - literalAmp)).toBeLessThanOrEqual(1)
 })

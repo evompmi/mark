@@ -44,11 +44,6 @@ export default defineConfig({
         {
             name: 'webkit',
             use: { ...devices['Desktop Safari'] },
-            testIgnore: [
-                'inline/format-toolbar.spec.ts',
-                'inline/shortcuts.spec.ts',
-                'editing/search-replace.spec.ts',
-            ],
         },
     ],
     webServer: {

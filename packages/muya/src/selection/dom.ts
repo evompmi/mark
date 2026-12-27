@@ -119,9 +119,11 @@ export function offsetInBlockAtPoint(
     if (rect.height === 0)
         return null;
 
-    // One pixel inside the first/last line box keeps the probe on that line
-    // without depending on a numeric line-height (`normal` has none).
-    const y = edge === 'top' ? rect.top + 1 : rect.bottom - 1;
+    // WebKit on macOS treats the leading below the last line's glyphs as past the
+    // end of the text, so the bottom probe goes half a line up. A `normal`
+    // line-height has no number, and its leading is small enough for one pixel.
+    const halfLine = Number.parseFloat(getComputedStyle(dom).lineHeight) / 2 || 1;
+    const y = edge === 'top' ? rect.top + 1 : rect.bottom - halfLine;
     const caret = caretAt(doc, x, y);
     if (!caret)
         return null;

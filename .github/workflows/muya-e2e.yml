@@ -1,7 +1,8 @@
 name: Muya E2E
 
-# Chromium covers the host page in packages/muya/e2e/host/.
-# Firefox/WebKit have local exclusions described in packages/muya/e2e/README.md.
+# Runs the host page in packages/muya/e2e/host/.
+# WebKit needs macOS: its editing keys and caret placement differ on Linux.
+# Firefox has local exclusions described in packages/muya/e2e/README.md.
 
 on:
   pull_request:
@@ -20,12 +21,16 @@ concurrency:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        project: [chromium]
+        include:
+          - project: chromium
+            os: ubuntu-latest
+          - project: webkit
+            os: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

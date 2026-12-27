@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures/muya';
-import { loadMarkdown } from '../helpers/keyboard';
+import { lineStartKey, loadMarkdown } from '../helpers/keyboard';
 import { editor } from '../helpers/selectors';
 
 // These cover native interactions feeding the logical selection a host counts
@@ -56,7 +56,7 @@ test('reports nothing for a paragraph that is only a formula', async ({ page }) 
 test('grows with a keyboard selection and empties with the caret', async ({ page }) => {
     await loadMarkdown(page, 'Alpha beta\n');
     await page.locator(editor.paragraph).click();
-    await page.keyboard.press('Home');
+    await page.keyboard.press(lineStartKey());
     await page.keyboard.press('Shift+ArrowRight');
     await page.keyboard.press('Shift+ArrowRight');
     expect(await selectedText(page)).toBe('Al');

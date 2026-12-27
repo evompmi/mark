@@ -114,6 +114,9 @@ test.describe('inline colour picker', () => {
             /background-color/,
         );
 
+        // The palette can cover the second paragraph until the pointer leaves it.
+        await page.mouse.move(0, 0);
+        await expect(page.locator(floats.colorPicker)).toBeHidden();
         await page.locator(editor.paragraph).nth(1).click({ clickCount: 3 });
         await expect(page.locator(floats.colorButton)).not.toHaveAttribute(
             'style',

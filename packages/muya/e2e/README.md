@@ -44,9 +44,10 @@ pnpm --filter muya-e2e e2e:firefox    # Firefox only (bundled binary)
 pnpm --filter muya-e2e e2e:webkit     # WebKit only (bundled binary)
 ```
 
-CI (`.github/workflows/muya-e2e.yml`) installs and runs **Chromium only**.
-Firefox and WebKit are configured for local runs, with engine-specific exclusions
-in `playwright.config.ts`; they are not part of the current CI matrix.
+CI (`.github/workflows/muya-e2e.yml`) runs **Chromium on Linux and WebKit on macOS**.
+Run WebKit on macOS locally too: its editing keys and caret placement differ on
+Linux. Firefox is configured for local runs only, with exclusions in
+`playwright.config.ts`.
 
 Locally the Chromium project uses system Chrome by default. Firefox and WebKit
 require Playwright's browser downloads:
@@ -75,6 +76,7 @@ pnpm --filter muya-e2e e2e:report   # Open the generated HTML report
 - **`page.keyboard.type` with `delay: 0` drops characters.** rapid synthetic input can outrun editor updates. Use `slowType()` from `tests/helpers/keyboard.ts` (30ms per char) for any typing > 4 chars.
 - **Float plugins hide via `opacity: 0`, not `display: none`.** `expect(...).toBeHidden()` won't work — assert on computed opacity or rely on a subsequent action to settle state.
 - **DOM edits can be pending until the next frame.** Call `window.muya!.flush()` inside `page.evaluate` before reading `getMarkdown()` or `getState()` for an assertion.
+- **Device profiles set the user agent, not the host OS.** Desktop Chrome claims Windows and Desktop Safari claims macOS, so press engine shortcuts through `engineModKey()`. For line boundaries use `lineStartKey()` / `lineEndKey()`: Home and End scroll on macOS WebKit.
 - **No `(window as any).muya`.** `types.d.ts` declares `Window.muya?: Muya`; the project bans `any` (`ts/no-explicit-any: 'error'`), so explicit casts will fail lint.
 - **One global E2E sandbox per workspace.** The host pre-registers every UI plugin. Specs that want a clean slate call `window.muya!.setContent('')` in a `before*` or first step.
 
@@ -87,10 +89,11 @@ pnpm --filter muya-e2e e2e:report   # Open the generated HTML report
 
 ## Coverage limits
 
-- Firefox and WebKit exclude the inline toolbar, keyboard shortcut and
-  search/replace suites listed in `playwright.config.ts`. Their selection and
-  search drivers need browser-independent coverage before those exclusions can
-  be removed and CI expanded beyond Chromium.
+- Firefox excludes the inline toolbar, keyboard shortcut and search/replace
+  suites listed in `playwright.config.ts`. Their selection and search drivers
+  need browser-independent coverage before those exclusions can be removed.
+- WebKit cannot place a caret deeper than about 500 nested elements, so the
+  deep-nesting edit test is skipped there.
 - Native clipboard tests require Chromium permissions and are skipped on
   Firefox/WebKit. Synthetic IME tests also have WebKit exclusions; see the skip
   reasons beside each test.

@@ -12,6 +12,10 @@ declare global {
         // non-desktop / headless contexts (the resolver then leaves relative
         // paths untouched rather than producing a broken `file://`).
         DIRNAME?: string;
+        // Replaces `file://` when an image is displayed, for hosts such as
+        // WKWebView whose page may not load file URLs. The document and the
+        // clipboard keep the `file://` form.
+        LOCAL_FILE_BASE?: string;
     }
 
     // eslint-disable-next-line ts/naming-convention

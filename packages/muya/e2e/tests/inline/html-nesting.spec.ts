@@ -18,7 +18,8 @@ test.describe('4000 HTML wrappers', () => {
         expect(errors).toEqual([]);
     });
 
-    test('editing and undo preserve the source', async ({ page }) => {
+    test('editing and undo preserve the source', async ({ page, browserName }) => {
+        test.skip(browserName === 'webkit', 'WebKit cannot place a caret deeper than about 500 nested elements.');
         await page.evaluate(() => {
             window.muya!.editor.scrollPage!.firstContentInDescendant()!.setCursor(7 + 4000 * 6, 7 + 4000 * 6, true);
         });

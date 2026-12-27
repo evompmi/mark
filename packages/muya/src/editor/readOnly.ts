@@ -77,6 +77,10 @@ export function attachReadingEvents(muya: Muya): () => void {
         else if (event.key === 'Enter') {
             activate(event);
         }
+        else if (event.key === 'Backspace') {
+            // WebKit goes back in history when no editable element takes the key.
+            event.preventDefault();
+        }
     });
     attach('contextmenu', (event) => {
         if (!(event.target instanceof Element))

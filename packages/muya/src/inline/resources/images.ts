@@ -1,4 +1,5 @@
 import { getUniqueId } from '../../utils';
+import { toDisplayUrl } from '../../utils/fileUrl';
 import { loadImage } from '../../utils/image';
 
 export interface ILoadedImage {
@@ -33,7 +34,7 @@ export class ImageResources {
 
     setPreview(src: string, preview: string): void {
         if (!this._disposed)
-            this._previews.set(src, preview);
+            this._previews.set(src, toDisplayUrl(preview));
     }
 
     request(src: string, detectContentType: boolean): Promise<ILoadedImage | null> {
@@ -49,7 +50,7 @@ export class ImageResources {
         const loadSrc = /^file:\/\//i.test(src)
             ? `${src}${src.includes('?') ? '&' : '?'}mucache=${id}`
             : src;
-        const request = loadImage(loadSrc, detectContentType).then(
+        const request = loadImage(toDisplayUrl(loadSrc), detectContentType).then(
             result => ({ id, isSuccess: true, ...result }),
             () => ({ id, isSuccess: false }),
         ).then((result) => {

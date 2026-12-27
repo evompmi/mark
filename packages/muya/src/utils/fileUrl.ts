@@ -53,6 +53,12 @@ export function localPathToFileUrl(src: string): string {
     return `file://${normalized}`;
 }
 
+/** The URL to display for `url`; only file URLs change, and only when the host asks for it. */
+export function toDisplayUrl(url: string): string {
+    const base = typeof window !== 'undefined' ? window.LOCAL_FILE_BASE : undefined;
+    return base ? url.replace(/^file:\/\//i, () => base) : url;
+}
+
 // Resolve local exported image paths to absolute file URLs so exports retain images
 // outside the source folder (#230, #678). Leave non-image and remote URLs unchanged.
 export function resolveExportImageSrc(src: string): string {

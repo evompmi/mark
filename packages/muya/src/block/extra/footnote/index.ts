@@ -31,7 +31,8 @@ class Footnote extends Parent {
             event.preventDefault();
             event.stopPropagation();
             const target = document.getElementById(`noteref-${footnote.meta.identifier}`);
-            target?.scrollIntoView({ behavior: 'smooth' });
+            // `start` leaves an inline reference partly above the viewport in WebKit.
+            target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
         footnote.domNode!.appendChild(backlink);
 

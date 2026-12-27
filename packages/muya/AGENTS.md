@@ -25,7 +25,7 @@ Run from the marktext repo root.
 - `pnpm -C packages/muya lint:types` — `tsc --noEmit`.
 - `pnpm -C packages/muya lint:css` — Stylelint over `src/**/*.css`.
 - `pnpm -C packages/muya check-circular` — `madge --circular src/index.ts`. CI enforces this.
-- `pnpm -C packages/muya/e2e e2e` — Playwright E2E (chromium/firefox/webkit). `e2e:install` is a one-time browser install. CI (`muya-e2e.yml`) runs Chromium only; Firefox + WebKit are configured in `playwright.config.ts` and runnable locally, with engine-specific exclusions and coverage limits documented in `e2e/README.md`.
+- `pnpm -C packages/muya/e2e e2e` — Playwright E2E (chromium/firefox/webkit). `e2e:install` is a one-time browser install. CI (`muya-e2e.yml`) runs Chromium on Linux and WebKit on macOS; Firefox is configured in `playwright.config.ts` and runnable locally, with engine-specific exclusions and coverage limits documented in `e2e/README.md`.
 
 The package declares Node ≥20.19; this workspace requires Node ≥22.12 and pnpm ≥10. Build target is `chrome70`.
 

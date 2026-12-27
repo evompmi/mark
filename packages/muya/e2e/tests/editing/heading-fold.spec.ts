@@ -274,7 +274,8 @@ test('Backspace on the following heading leaves the preceding section folded', a
     await expect(page.locator(editor.paragraph).filter({ hasText: /^B$/ })).toBeVisible();
 });
 
-test('pasting in a folded title preserves the section and undo restores the title', async ({ page, context }) => {
+test('pasting in a folded title preserves the section and undo restores the title', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Native clipboard permissions require Chromium.');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await foldAndPlaceCaret(page, 'end');
     await page.evaluate(() => navigator.clipboard.writeText(' pasted'));
@@ -339,7 +340,8 @@ for (const key of ['Backspace', 'Delete']) {
     });
 }
 
-test('cutting the document includes folded content and is undoable', async ({ page, context }) => {
+test('cutting the document includes folded content and is undoable', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Native clipboard permissions require Chromium.');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await foldAndPlaceCaret(page, 'end');
     const before = await getMarkdown(page);

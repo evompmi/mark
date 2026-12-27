@@ -53,7 +53,9 @@ async function caretLine(page: Page): Promise<number | null> {
                     }
                 }
             }
-            return rows.length ? (rows[0] + rows[rows.length - 1]) / 2 : null;
+            // Device pixels: the screenshot is scaled by the profile's deviceScaleFactor.
+            const y = rows.length ? (rows[0] + rows[rows.length - 1]) / 2 : null;
+            return y === null ? null : y / window.devicePixelRatio;
         }, png.toString('base64'));
 
         if (caretY != null)

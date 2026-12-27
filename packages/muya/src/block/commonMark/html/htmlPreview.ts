@@ -2,6 +2,7 @@ import type { Muya } from '../../../muya';
 import type { IHtmlBlockState, TState } from '../../../state/types';
 import { CLASS_NAMES, PREVIEW_DOMPURIFY_CONFIG } from '../../../config';
 import { sanitize } from '../../../utils';
+import { toDisplayUrl } from '../../../utils/fileUrl';
 import { getImageSrc } from '../../../utils/image';
 import logger from '../../../utils/logger';
 import Parent from '../../base/parent';
@@ -68,7 +69,7 @@ class HTMLPreview extends Parent {
             for (const img of imgs) {
                 const src = img.getAttribute('src')!;
                 const imageSrc = getImageSrc(src);
-                img.setAttribute('src', imageSrc.src);
+                img.setAttribute('src', toDisplayUrl(imageSrc.src));
             }
 
             this.domNode!.innerHTML
