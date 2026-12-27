@@ -25,10 +25,7 @@ check_not_running
 rm -rf "$target"
 mv "$new" "$target"
 
-# The build copies have the same bundle ID. While macOS knows them, it may open one of them instead.
-lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-for copy in "$PWD/build/$name" "$PWD"/build/derived/Build/Products/*/"$name"; do
-  if [ -d "$copy" ]; then "$lsregister" -u "$copy" 2> /dev/null || true; fi
-done
-"$lsregister" -f "$target"
+# Spotlight would list this copy next to the installed one.
+rm -rf "build/$name"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$target"
 echo "Installed: $target"

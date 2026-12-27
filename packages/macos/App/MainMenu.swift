@@ -229,7 +229,7 @@ extension MainMenu {
     let open = #selector(AppDelegate.openWebsite(_:))
     menu.add("", "Markdown Reference", open, value: "https://marktext.me/docs/markdown-syntax")
     menu.addItem(.separator())
-    menu.add("", "View Source", open, value: "https://github.com/evompmi/marktext")
+    menu.add("", "View Source", open, value: "https://github.com/evompmi/mark")
     menu.add("", "Original Project (MarkText)", open, value: "https://github.com/marktext/marktext")
     return menu
   }

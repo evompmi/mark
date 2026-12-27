@@ -31,4 +31,4 @@ pnpm --filter muya-e2e e2e:webkit
 
 ## Git
 
-`fork` (`evompmi/marktext`) is the repository of this app. `origin` is the original MarkText project: never push there.
+`fork` (`evompmi/mark`) is the repository of this app. `origin` is the original MarkText project: never push there.

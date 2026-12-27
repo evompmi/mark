@@ -42,4 +42,4 @@ Rules to keep:
 - The `mark` command passes its request on as a small file that the app opens (`App/CommandLineInterface.swift`).
 - Don't change the bundle ID, `local.marktext.native`. The settings, the session and the pictures of documents are stored under it.
 - The app is signed locally, and each build differently. After an update macOS may ask again for the Screen Recording permission.
-- `install.sh` unregisters the copies in `build/`, which have the same bundle ID, so that Finder opens the installed app. Opening one of them registers it again.
+- Builds have the same name and bundle ID as the installed app. `hide-builds.sh` and the folder name `derived.noindex` keep Finder and Spotlight from opening one of them instead. Run it after building by hand with `xcodebuild`.
