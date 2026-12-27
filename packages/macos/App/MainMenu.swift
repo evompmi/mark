@@ -9,6 +9,7 @@ enum MainMenu {
     bar.add(editMenu)
     bar.add(paragraphMenu)
     bar.add(formatMenu)
+    bar.add(viewMenu)
     let window = windowMenu
     bar.add(window)
     NSApp.windowsMenu = window
@@ -34,21 +35,29 @@ enum MainMenu {
 
   private static func fileMenu(_ recentDocuments: NSMenu) -> NSMenu {
     let menu = NSMenu(title: "File")
-    menu.add("New", #selector(AppDelegate.newDocument(_:)), "n")
+    menu.add("New Tab", #selector(WorkspaceWindowController.newTab(_:)), "t")
+    menu.add("New Window", #selector(AppDelegate.newWindow(_:)), "n")
+    menu.addItem(.separator())
     menu.add("Open…", #selector(AppDelegate.openDocument(_:)), "o")
+    menu.add("Open Folder…", #selector(WorkspaceWindowController.openFolder(_:)), "o", [.command, .shift])
+    menu.add("Quick Open…", #selector(WorkspaceWindowController.quickOpen(_:)), "p")
+    menu.add("Quick Open Recent…", #selector(WorkspaceWindowController.quickOpenRecent(_:)), "r", .control)
     menu.add(recentDocuments)
     menu.addItem(.separator())
-    menu.add("Close", #selector(NSWindow.performClose(_:)), "w")
-    menu.add("Save", #selector(DocumentWindowController.saveDocument(_:)), "s")
-    menu.add("Save As…", #selector(DocumentWindowController.saveDocumentAs(_:)), "s", [.command, .shift])
+    menu.add("Close Tab", #selector(WorkspaceWindowController.closeTab(_:)), "w")
+    menu.add("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift])
+    menu.addItem(.separator())
+    menu.add("Save", #selector(WorkspaceWindowController.saveDocument(_:)), "s")
+    menu.add("Save As…", #selector(WorkspaceWindowController.saveDocumentAs(_:)), "s", [.command, .shift])
+    menu.add("Rename…", #selector(WorkspaceWindowController.renameDocument(_:)))
     return menu
   }
 
   private static var editMenu: NSMenu {
     let menu = NSMenu(title: "Edit")
-    let command = #selector(DocumentWindowController.runEditorCommand(_:))
-    menu.add("Undo", #selector(DocumentWindowController.undo(_:)), "z")
-    menu.add("Redo", #selector(DocumentWindowController.redo(_:)), "z", [.command, .shift])
+    let command = #selector(WorkspaceWindowController.runEditorCommand(_:))
+    menu.add("Undo", #selector(WorkspaceWindowController.undo(_:)), "z")
+    menu.add("Redo", #selector(WorkspaceWindowController.redo(_:)), "z", [.command, .shift])
     menu.addItem(.separator())
     menu.add("Cut", #selector(NSText.cut(_:)), "x")
     menu.add("Copy", #selector(NSText.copy(_:)), "c")
@@ -58,12 +67,20 @@ enum MainMenu {
     menu.add("Copy as HTML", command, value: "copyAsHtml")
     menu.add("Paste as Plain Text", command, "v", [.command, .shift], value: "pasteAsPlainText")
     menu.addItem(.separator())
-    menu.add("Select All", #selector(DocumentWindowController.selectWholeDocument(_:)), "a")
+    menu.add("Select All", #selector(WorkspaceWindowController.selectWholeDocument(_:)), "a")
     menu.addItem(.separator())
     menu.add("Duplicate Paragraph", command, "e", [.command, .shift], value: "duplicate")
     menu.add("Insert Paragraph", command, "n", [.command, .shift], value: "insertParagraph")
     menu.add("Delete Paragraph", command, "d", [.command, .shift], value: "deleteParagraph")
     menu.addItem(.separator())
+    let find = NSMenu(title: "Find")
+    find.add("Find…", #selector(WorkspaceWindowController.showFind(_:)), "f")
+    find.add("Find and Replace…", #selector(WorkspaceWindowController.showReplace(_:)), "f", [.command, .option])
+    find.add("Find Next", #selector(WorkspaceWindowController.findNext(_:)), "g")
+    find.add("Find Previous", #selector(WorkspaceWindowController.findPrevious(_:)), "g", [.command, .shift])
+    find.addItem(.separator())
+    find.add("Find in Folders…", #selector(WorkspaceWindowController.findInFolder(_:)), "f", [.command, .shift])
+    menu.add(find)
     menu.add("Check Spelling While Typing", #selector(AppDelegate.toggleSpelling(_:)))
     return menu
   }
@@ -71,7 +88,7 @@ enum MainMenu {
   private static var paragraphMenu: NSMenu {
     let menu = NSMenu(title: "Paragraph")
     func add(_ title: String, _ type: String, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command) {
-      menu.add(title, #selector(DocumentWindowController.applyParagraph(_:)), key, modifiers, value: type)
+      menu.add(title, #selector(WorkspaceWindowController.applyParagraph(_:)), key, modifiers, value: type)
     }
     for level in 1...6 { add("Heading \(level)", "heading \(level)", "\(level)") }
     menu.addItem(.separator())
@@ -98,7 +115,7 @@ enum MainMenu {
   private static var formatMenu: NSMenu {
     let menu = NSMenu(title: "Format")
     func add(_ title: String, _ type: String, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command) {
-      menu.add(title, #selector(DocumentWindowController.applyFormat(_:)), key, modifiers, value: type)
+      menu.add(title, #selector(WorkspaceWindowController.applyFormat(_:)), key, modifiers, value: type)
     }
     add("Bold", "strong", "b")
     add("Italic", "em", "i")
@@ -119,12 +136,34 @@ enum MainMenu {
     return menu
   }
 
+  private static var viewMenu: NSMenu {
+    let menu = NSMenu(title: "View")
+    menu.add("Show Sidebar", #selector(WorkspaceWindowController.toggleSidebarPane(_:)), "j")
+    menu.add("Show Outline", #selector(WorkspaceWindowController.toggleOutline(_:)), "k")
+    menu.add("Hide Tab Bar", #selector(WorkspaceWindowController.toggleTabBar(_:)), "b", [.command, .option])
+    menu.addItem(.separator())
+    menu.add("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
+    return menu
+  }
+
   private static var windowMenu: NSMenu {
     let menu = NSMenu(title: "Window")
     menu.add("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
     menu.add("Zoom", #selector(NSWindow.performZoom(_:)))
     menu.addItem(.separator())
-    menu.add("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
+    let next = #selector(WorkspaceWindowController.selectNextTab(_:))
+    let previous = #selector(WorkspaceWindowController.selectPreviousTab(_:))
+    menu.add("Show Next Tab", next, "\t", .control)
+    menu.add("Show Previous Tab", previous, "\u{19}", [.control, .shift])
+    // MarkText has a second pair of shortcuts, and a menu item can only have one.
+    menu.add("Show Next Tab", next, "\u{F72D}", hidden: true)
+    menu.add("Show Previous Tab", previous, "\u{F72C}", hidden: true)
+    let tabs = NSMenu(title: "Show Tab")
+    for number in 1...10 {
+      tabs.add("Tab \(number)", #selector(WorkspaceWindowController.selectTab(_:)), "\(number % 10)", .control)
+      tabs.items.last?.tag = number - 1
+    }
+    menu.add(tabs)
     return menu
   }
 }
@@ -137,10 +176,13 @@ extension NSMenu {
   }
 
   fileprivate func add(
-    _ title: String, _ action: Selector, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, value: String? = nil
+    _ title: String, _ action: Selector, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, value: String? = nil,
+    hidden: Bool = false
   ) {
     let item = addItem(withTitle: title, action: action, keyEquivalent: key)
     item.keyEquivalentModifierMask = modifiers
     item.representedObject = value
+    item.isHidden = hidden
+    item.allowsKeyEquivalentWhenHidden = hidden
   }
 }

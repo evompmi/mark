@@ -5,58 +5,7 @@ import WebKit
 
 @testable import MarkTextNative
 
-/// Runs the real editor in a real window.
-@MainActor @Suite(.serialized) final class EditorTests {
-  let folder = FileManager.default.temporaryDirectory.appendingPathComponent("marktext-app-\(UUID().uuidString)")
-  let controller = DocumentWindowController(files: DocumentFileStore())
-  var model: DocumentModel { controller.model }
-  var web: WKWebView { model.bridge.webView }
-
-  init() throws {
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    controller.window?.orderBack(nil)
-  }
-
-  isolated deinit {
-    controller.window?.delegate = nil
-    controller.window?.close()
-    try? FileManager.default.removeItem(at: folder)
-  }
-
-  private func file(_ name: String, _ data: Data) throws -> URL {
-    let url = folder.appendingPathComponent(name)
-    try data.write(to: url)
-    return url
-  }
-
-  private func open(_ text: String, name: String = "a.md") async throws -> URL {
-    let url = try file(name, Data(text.utf8))
-    try await model.open(url)
-    controller.focusEditor()
-    return url
-  }
-
-  private func read(_ url: URL) throws -> String { try String(contentsOf: url, encoding: .utf8) }
-  private func js(_ script: String) async throws -> Any? { try await web.callAsyncJavaScript(script, contentWorld: .page) }
-
-  private func waitUntil(_ what: Comment, seconds: Double = 5, _ condition: () async throws -> Bool) async throws {
-    let end = ContinuousClock.now + .seconds(seconds)
-    while try await !condition() {
-      guard ContinuousClock.now < end else { Issue.record(what); return }
-      try await Task.sleep(for: .milliseconds(20))
-    }
-  }
-
-  private func press(_ characters: String, code: UInt16 = 0) {
-    for type in [NSEvent.EventType.keyDown, .keyUp] {
-      controller.window?.sendEvent(
-        NSEvent.keyEvent(
-          with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-          windowNumber: controller.window!.windowNumber, context: nil, characters: characters,
-          charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
-    }
-  }
-
+@MainActor @Suite(.serialized) final class EditorTests: AppTestCase {
   // MARK: Saving
 
   @Test func savingAnUntouchedDocumentKeepsEveryByte() async throws {
@@ -88,8 +37,7 @@ import WebKit
     let text = "Grüße aus München. Äpfel, Öl und Übermaß sind schön.\r\n\r\nZweiter Absatz\r\n"
     let bytes = try #require(TextEncoding("cp1252").encode(text))
     let url = try file("a.md", bytes)
-    try await model.open(url)
-    controller.focusEditor()
+    try await controller.open(url)
     #expect(model.format == DocumentFormat(encoding: TextEncoding("cp1252"), lineEnding: .crlf, trailingNewline: .ensureSingle))
     press("X")
     try await model.save()
@@ -128,8 +76,7 @@ import WebKit
   }
 
   @Test func newDocumentsStartCleanAndSave() async throws {
-    try await model.startEmpty()
-    controller.focusEditor()
+    try await controller.openEmptyTab()
     #expect(model.isBlank)
     press("h")
     press("i")

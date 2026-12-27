@@ -23,7 +23,12 @@ import {
 } from '@muyajs/core'
 import darkTheme from '../../desktop/src/renderer/src/assets/themes/dark.theme.css?inline'
 import darkCode from '../../desktop/src/renderer/src/assets/themes/prismjs/dark.theme.css?inline'
-import { request } from './bridge'
+import { findActiveHeadingSlug } from '../../desktop/src/renderer/src/util/findActiveHeading'
+import {
+  getTocHeadingScrollTop,
+  TOP_LEVEL_HEADINGS_SELECTOR
+} from '../../desktop/src/renderer/src/util/tocNavigation'
+import { type Heading, request, type SearchState } from './bridge'
 import './style.css'
 
 interface DocumentPayload {
@@ -32,6 +37,17 @@ interface DocumentPayload {
   /** Folder that relative image paths start from; empty for an unsaved document. */
   directory: string
   options: Partial<IMuyaOptions>
+}
+
+interface Position {
+  line: number
+  ch: number
+}
+
+interface SearchOptions {
+  isCaseSensitive: boolean
+  isWholeWord: boolean
+  isRegexp: boolean
 }
 
 interface Snapshot {
@@ -119,6 +135,96 @@ const snapshot = (): Snapshot => {
   return { id: documentId, markdown, words: wordCount(markdown).word }
 }
 
+const scroller = document.querySelector<HTMLElement>('#scroller')!
+
+// MARK: Outline
+
+let headings: Heading[] = []
+let activeHeading = ''
+let outlineTimer = 0
+
+const sendOutline = () => {
+  if (!muya) return
+  const next = muya.getTOC().map(({ slug, content, lvl }) => ({ id: slug, text: content, level: lvl }))
+  if (JSON.stringify(next) === JSON.stringify(headings)) return
+  headings = next
+  void request('outlineChanged', { headings })
+}
+
+const scheduleOutline = () => {
+  window.clearTimeout(outlineTimer)
+  outlineTimer = window.setTimeout(sendOutline, 200)
+}
+
+const headingElements = () => scroller.querySelectorAll(TOP_LEVEL_HEADINGS_SELECTOR)
+
+const updateActiveHeading = (caretTop: number) => {
+  const elements = headingElements()
+  const positions = headings.map(({ id }, index) => ({
+    slug: id,
+    // A folded heading has no position.
+    top: elements[index]?.getClientRects().length ? elements[index].getBoundingClientRect().top : null
+  }))
+  const id = findActiveHeadingSlug(positions, caretTop) ?? ''
+  if (id === activeHeading) return
+  activeHeading = id
+  void request('activeHeadingChanged', { id })
+}
+
+// MARK: Scrolling
+
+/** Pixels kept between the caret and the top and bottom edges. */
+const CARET_MARGIN = 100
+// Finding text selects it, and scrolls by its own rules.
+let isSearching = false
+
+const followCaret = (y: number) => {
+  if (scroller.clientHeight - y < CARET_MARGIN) {
+    scroller.scrollTop += y - (scroller.clientHeight - CARET_MARGIN)
+  } else if (y < CARET_MARGIN) {
+    scroller.scrollTop += y - CARET_MARGIN
+  }
+}
+
+const scrollToCenter = (element: Element) => {
+  muya?.revealElement(element)
+  const { top, bottom } = element.getBoundingClientRect()
+  if (top < 20 || bottom > scroller.clientHeight - 20) {
+    scroller.scrollTop += top - scroller.clientHeight / 2
+  }
+}
+
+// MARK: Search
+
+const searchState = (): SearchState => {
+  const search = muya?.editor.searchModule
+  return { index: search?.index ?? -1, count: search?.matches.length ?? 0 }
+}
+
+const runSearch = (operation: (editor: Muya) => void): SearchState => {
+  if (!muya) return { index: -1, count: 0 }
+  isSearching = true
+  try {
+    operation(muya)
+  } finally {
+    isSearching = false
+  }
+  return searchState()
+}
+
+const revealMatch = () => {
+  const match = scroller.querySelector('.mu-highlight')
+  if (match) scrollToCenter(match)
+}
+
+const patternError = (pattern: string): SearchState['error'] => {
+  try {
+    return new RegExp(pattern).test('') ? 'matchesNothing' : undefined
+  } catch {
+    return 'invalid'
+  }
+}
+
 const isDark = window.matchMedia('(prefers-color-scheme: dark)')
 const themeOptions = (): Partial<IMuyaOptions> => ({
   mermaidTheme: isDark.matches ? 'dark' : 'default',
@@ -129,7 +235,7 @@ isDark.addEventListener('change', () => muya?.setOptions(themeOptions(), true))
 const createEditor = (payload: DocumentPayload) => {
   muya?.destroy()
   const element = document.createElement('div')
-  document.querySelector('#scroller')!.replaceChildren(element)
+  scroller.replaceChildren(element)
   const editor = new Muya(element, {
     ...payload.options,
     ...themeOptions(),
@@ -147,7 +253,15 @@ const createEditor = (payload: DocumentPayload) => {
   editor.init({ focus: true })
   editor.on('json-change', () => {
     if (!isLoading) void request('changed', null)
+    scheduleOutline()
   })
+  editor.on('selection-change', ({ selection }: { selection?: { context: { cursorCoords?: { y: number } | null } } | null }) => {
+    const y = selection?.context.cursorCoords?.y
+    if (y == null || isLoading) return
+    updateActiveHeading(y)
+    if (!isSearching) followCaret(y)
+  })
+  editor.on('search-refreshed', () => void request('searchChanged', searchState()))
   editor.on(
     'format-click',
     ({ event, formatType, data }: { event: MouseEvent; formatType: string; data: unknown }) => {
@@ -167,6 +281,9 @@ const host = {
       documentId = payload.id
       window.DIRNAME = payload.directory || undefined
       muya = createEditor(payload)
+      headings = []
+      activeHeading = ''
+      sendOutline()
       return snapshot()
     } finally {
       isLoading = false
@@ -174,6 +291,85 @@ const host = {
   },
 
   snapshot,
+
+  /**
+   * Shows a newer version of the same file, keeping the caret and scroll position.
+   * Returns null, and changes nothing, if the text is no longer `expected`.
+   */
+  reload(markdown: string, expected: string | null): Snapshot | null {
+    if (!muya || (expected !== null && snapshot().markdown !== expected)) return null
+    isLoading = true
+    try {
+      const caret = muya.getCursorOffset()
+      const top = scroller.scrollTop
+      muya.setContent(markdown)
+      if (caret) muya.setCursorByOffset(caret)
+      scroller.scrollTop = top
+      sendOutline()
+      return snapshot()
+    } finally {
+      isLoading = false
+    }
+  },
+
+  /** Selects a range of the Markdown source and scrolls to it. */
+  select(anchor: Position, focus: Position) {
+    if (!muya) return
+    isLoading = true
+    try {
+      muya.setCursorByOffset({ anchor, focus })
+      muya.flush()
+    } finally {
+      isLoading = false
+    }
+    sendOutline()
+    const node = document.getSelection()?.anchorNode
+    const element = node instanceof Element ? node : node?.parentElement
+    if (!element) return
+    scrollToCenter(element)
+    updateActiveHeading(element.getBoundingClientRect().top)
+  },
+
+  revealHeading(id: string) {
+    const element = headingElements()[headings.findIndex((heading) => heading.id === id)]
+    if (!element) return
+    muya?.revealElement(element)
+    scroller.scrollTo({
+      top: getTocHeadingScrollTop(scroller, element),
+      // Animations don't run while the window is covered.
+      behavior: document.hidden ? 'auto' : 'smooth'
+    })
+  },
+
+  selectedText: () => muya?.getSearchSelection() ?? '',
+
+  /** An empty text removes the highlights. `select` moves to the first match after the caret. */
+  search(text: string, options: SearchOptions, select: boolean): SearchState {
+    const error = text && options.isRegexp ? patternError(text) : undefined
+    const state = runSearch((editor) => {
+      editor.setSearchVisible(true)
+      editor.search(error ? '' : text, { ...options, selectHighlight: select })
+    })
+    if (select) revealMatch()
+    return error ? { index: -1, count: 0, error } : state
+  },
+
+  find(direction: 'previous' | 'next'): SearchState {
+    const state = runSearch((editor) => editor.find(direction))
+    revealMatch()
+    return state
+  },
+
+  replace(replacement: string, options: SearchOptions, all: boolean): SearchState {
+    const state = runSearch((editor) =>
+      editor.replace(replacement, { ...options, isSingle: !all, fromSelection: true }))
+    revealMatch()
+    return state
+  },
+
+  endSearch() {
+    runSearch((editor) => editor.setSearchVisible(false))
+  },
 
   keysSeen: () => keysSeen,
 
@@ -185,6 +381,7 @@ const host = {
 
   setOptions(options: Partial<IMuyaOptions>) {
     muya?.setOptions(options, true)
+    scheduleOutline()
   },
 
   undo() {

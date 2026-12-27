@@ -5,7 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   static var shared: AppDelegate { NSApp.delegate as! AppDelegate }
 
   private let files = DocumentFileStore()
-  private(set) var windows: [DocumentWindowController] = []
+  private(set) var windows: [WorkspaceWindowController] = []
   private let recentMenu = RecentDocumentsMenu()
 
   func applicationWillFinishLaunching(_ notification: Notification) {
@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { !isRunningTests }
 
   func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
-    newDocument(nil)
+    newWindow(nil)
     return true
   }
 
@@ -32,56 +32,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private var isRunningTests: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
 
-  @objc func newDocument(_ sender: Any?) {
+  @objc func newWindow(_ sender: Any?) {
     let controller = addWindow()
-    Task {
-      do {
-        try await controller.model.startEmpty()
-        controller.focusEditor()
-      } catch { NSApp.presentError(error) }
-    }
+    Task { do { try await controller.openEmptyTab() } catch { NSApp.presentError(error) } }
   }
+
+  /// Used by the menu when no window is open; otherwise the window handles it.
+  @objc func newTab(_ sender: Any?) { newWindow(sender) }
+  @objc func openFolder(_ sender: Any?) { addWindow().addFolder(nil) }
 
   @objc func openDocument(_ sender: Any?) {
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = DocumentType.openable
+    panel.allowedContentTypes = DocumentType.openable + [.folder]
+    panel.canChooseDirectories = true
     panel.allowsMultipleSelection = true
     Task { if await panel.begin() == .OK { open(panel.urls) } }
   }
 
-  func open(_ urls: [URL]) { for url in urls { Task { await open(url.standardizedFileURL) } } }
-
-  private func open(_ url: URL) async {
-    if let existing = windows.first(where: { $0.model.url?.resolvingSymlinksInPath() == url.resolvingSymlinksInPath() }) {
-      existing.window?.makeKeyAndOrderFront(nil)
-      return
+  /// Opens files as tabs and folders in the sidebar of the front window.
+  func open(_ urls: [URL]) {
+    guard !urls.isEmpty else { return }
+    let front = windows.first { $0.window === NSApp.mainWindow } ?? windows.last ?? addWindow()
+    front.window?.makeKeyAndOrderFront(nil)
+    var files: [URL] = []
+    for url in urls {
+      if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+        front.addFolder(url)
+      } else if let owner = windows.first(where: { $0 !== front && $0.workspace.tab(for: url) != nil }) {
+        owner.openFile(url, asPreview: false)
+      } else {
+        files.append(url.standardizedFileURL)
+      }
     }
-    // The document reads the file before it touches the window, so a failure leaves it usable.
-    let blank = windows.first { $0.model.isBlank && $0.window?.isKeyWindow == true }
-    let controller = blank ?? addWindow()
-    do {
-      try await controller.model.open(url)
-      controller.focusEditor()
-      NSDocumentController.shared.noteNewRecentDocumentURL(url)
-    } catch {
-      if blank == nil { controller.window?.close() }
-      NSApp.presentError(error)
-    }
+    front.openFiles(files)
   }
 
-  private func addWindow() -> DocumentWindowController {
-    let controller = DocumentWindowController(files: files)
-    windows.append(controller)
+  private func addWindow() -> WorkspaceWindowController {
+    let controller = makeWindow()
     controller.showWindow(nil)
     return controller
   }
 
-  func windowDidClose(_ controller: DocumentWindowController) { windows.removeAll { $0 === controller } }
+  func makeWindow() -> WorkspaceWindowController {
+    let controller = WorkspaceWindowController(files: files)
+    windows.append(controller)
+    return controller
+  }
+
+  func windowDidClose(_ controller: WorkspaceWindowController) { windows.removeAll { $0 === controller } }
 
   @objc func toggleSpelling(_ sender: Any?) {
     let isOn = !UserDefaults.standard.bool(forKey: EditorOptions.spellingKey)
     UserDefaults.standard.set(isOn, forKey: EditorOptions.spellingKey)
-    windows.forEach { $0.model.bridge.setOptions(["spellcheckEnabled": isOn]) }
+    windows.flatMap(\.workspace.tabs).forEach { $0.bridge.setOptions(["spellcheckEnabled": isOn]) }
   }
 
   // MARK: Quitting
@@ -90,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if windows.isEmpty { return .terminateNow }
     Task {
       for controller in windows {
-        guard await controller.confirmClose() else {
+        guard await controller.confirmClosing(controller.workspace.tabs) else {
           sender.reply(toApplicationShouldTerminate: false)
           return
         }

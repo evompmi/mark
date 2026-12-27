@@ -1,0 +1,101 @@
+import Foundation
+import MarkTextCore
+import Observation
+
+/// A file or folder in the sidebar. The object stays the same while the item exists, so the
+/// outline view remembers what is selected and expanded.
+final class FolderNode {
+  let url: URL
+  let isFolder: Bool
+  private(set) weak var parent: FolderNode?
+  /// `nil` until the folder is first opened.
+  fileprivate(set) var children: [FolderNode]?
+
+  fileprivate init(_ url: URL, isFolder: Bool, parent: FolderNode?) {
+    self.url = url
+    self.isFolder = isFolder
+    self.parent = parent
+  }
+
+  var name: String { url.lastPathComponent }
+}
+
+/// The folders open in one window. Folders are read when they are first opened in the sidebar.
+@Observable final class FolderTree {
+  private(set) var roots: [FolderNode] = []
+  /// Called with the folder whose children changed, or `nil` when the list of roots did.
+  @ObservationIgnored var onChange: (FolderNode?) -> Void = { _ in }
+  @ObservationIgnored private var watchers: [ObjectIdentifier: PathWatcher] = [:]
+  @ObservationIgnored private let sort: FolderSort
+
+  init(sort: FolderSort) { self.sort = sort }
+
+  func add(_ folder: URL) {
+    guard !roots.contains(where: { $0.url.isSameFile(as: folder) }) else { return }
+    let root = FolderNode(folder.standardizedFileURL, isFolder: true, parent: nil)
+    roots.append(root)
+    watchers[ObjectIdentifier(root)] = PathWatcher(root.url) { [weak self, weak root] paths in
+      if let self, let root { filesDidChange(paths, in: root) }
+    }
+    onChange(nil)
+  }
+
+  func remove(_ root: FolderNode) {
+    roots.removeAll { $0 === root }
+    watchers[ObjectIdentifier(root)] = nil
+    onChange(nil)
+  }
+
+  func children(of node: FolderNode) -> [FolderNode] {
+    if node.isFolder, node.children == nil { read(node) }
+    return node.children ?? []
+  }
+
+  /// Finds the item, reading the folders above it if needed.
+  func node(for url: URL) -> FolderNode? {
+    for root in roots {
+      guard let path = url.path(below: root.url) else { continue }
+      var node = root
+      for name in path.split(separator: "/") {
+        guard let child = children(of: node).first(where: { $0.name.compare(String(name), options: .literal) == .orderedSame }) else { return nil }
+        node = child
+      }
+      return node
+    }
+    return nil
+  }
+
+  /// Rereads a folder now, without waiting for the system to report the change.
+  func refresh(_ folder: URL) {
+    for root in roots { filesDidChange([folder.canonicalPath], in: root) }
+  }
+
+  private func filesDidChange(_ paths: [String], in root: FolderNode) {
+    let base = root.url.canonicalPath
+    var changed: [ObjectIdentifier: FolderNode] = [:]
+    for path in Set(paths.flatMap { [$0, ($0 as NSString).deletingLastPathComponent] }) {
+      guard path == base || path.hasPrefix(base + "/") else { continue }
+      var node: FolderNode? = root
+      for name in path.dropFirst(base.count).split(separator: "/") {
+        node = node?.children?.first { $0.name.compare(String(name), options: .literal) == .orderedSame }
+      }
+      // A folder that hasn't been read yet will be up to date when it is.
+      if let node, node.children != nil { changed[ObjectIdentifier(node)] = node }
+    }
+    for node in changed.values where read(node) { onChange(node) }
+  }
+
+  /// Returns whether anything changed.
+  @discardableResult
+  private func read(_ node: FolderNode) -> Bool {
+    let entries = (try? FolderListing.entries(in: node.url, sort: sort)) ?? []
+    let old = node.children ?? []
+    let known = Dictionary(old.map { ($0.url.path, $0) }) { first, _ in first }
+    let new = entries.map { entry in
+      if let same = known[entry.url.path], same.isFolder == entry.isFolder { return same }
+      return FolderNode(entry.url, isFolder: entry.isFolder, parent: node)
+    }
+    node.children = new
+    return !new.elementsEqual(old) { $0 === $1 }
+  }
+}

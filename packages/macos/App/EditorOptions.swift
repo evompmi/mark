@@ -37,4 +37,23 @@ enum EditorOptions {
     options.trailingNewline = (preferences["trimTrailingNewline"] as? Int).flatMap(TrailingNewline.init) ?? .preserve
     return options
   }
+
+  static var searchScope: SearchScope {
+    var scope = SearchScope()
+    scope.exclusions = preferences["searchExclusions"] as? [String] ?? []
+    scope.maxFileSize = preferences["searchMaxFileSize"] as? String ?? ""
+    scope.includeHidden = preferences["searchIncludeHidden"] as? Bool ?? false
+    scope.ignoreGitignore = preferences["searchNoIgnore"] as? Bool ?? false
+    scope.followLinks = preferences["searchFollowSymlinks"] as? Bool ?? true
+    return scope
+  }
+
+  static var folderSort: FolderSort {
+    FolderSort(
+      key: (preferences["fileSortBy"] as? String).flatMap(FolderSort.Key.init) ?? .title,
+      descending: preferences["fileSortOrder"] as? String == "desc")
+  }
+
+  static var opensPreviews: Bool { preferences["openFilesInPreviewMode"] as? Bool ?? true }
+  static var revealsCurrentFile: Bool { preferences["autoRevealInSidebar"] as? Bool ?? true }
 }

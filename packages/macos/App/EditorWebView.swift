@@ -1,9 +1,12 @@
+import MarkTextCore
 import WebKit
 
 final class EditorWebView: WKWebView {
   var openDocuments: ([URL]) -> Void = { _ in }
   /// Key presses sent to the current page. The page counts the ones that have arrived.
   var keysSent = 0
+
+  func focus() { window?.makeFirstResponder(self) }
 
   override func keyDown(with event: NSEvent) {
     keysSent += 1
@@ -20,7 +23,7 @@ final class EditorWebView: WKWebView {
 
   override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
     let files = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-    let documents = files.filter { DocumentType.isMarkdown($0) }
+    let documents = files.filter { MarkdownFile.matches($0) }
     if !documents.isEmpty {
       openDocuments(documents)
       return true
@@ -32,5 +35,20 @@ final class EditorWebView: WKWebView {
       evaluateJavaScript("window.droppedFiles = \(json)", completionHandler: nil)
     }
     return super.performDragOperation(sender)
+  }
+}
+
+/// Holds the editor of the selected tab.
+final class EditorContainer: NSView {
+  func show(_ editor: EditorWebView?) {
+    subviews.forEach { $0.removeFromSuperview() }
+    guard let editor else { return }
+    editor.frame = bounds
+    addSubview(editor)
+  }
+
+  override func layout() {
+    super.layout()
+    subviews.forEach { $0.frame = bounds }
   }
 }

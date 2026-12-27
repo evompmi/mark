@@ -31,7 +31,7 @@ New, Open, Open Recent, Save, Save As, several windows, unsaved-changes prompts,
 
 ## Not checked by a test
 
-Dropping an image from Finder, the file panels, and the save prompts themselves. The Muya browser suites were not run again after the image change.
+Dropping an image from Finder, the file panels, and the save prompts themselves. The Muya browser suites were run again after the image change in phase 2, and pass.
 
 ## Next: phase 2
 

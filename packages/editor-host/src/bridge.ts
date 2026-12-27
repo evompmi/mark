@@ -1,7 +1,24 @@
+export interface Heading {
+  id: string
+  text: string
+  level: number
+}
+
+export interface SearchState {
+  /** Zero-based index of the selected match, or -1. */
+  index: number
+  count: number
+  error?: 'invalid' | 'matchesNothing'
+}
+
 /** Requests that Swift answers. Keep in step with `EditorBridge.swift`. */
 export interface HostRequests {
   ready: { args: null; reply: null }
   changed: { args: null; reply: null }
+  outlineChanged: { args: { headings: Heading[] }; reply: null }
+  activeHeadingChanged: { args: { id: string }; reply: null }
+  /** The document changed while a search was active. */
+  searchChanged: { args: SearchState; reply: null }
   scriptError: { args: { message: string }; reply: null }
   readClipboardText: { args: null; reply: string }
   writeClipboardText: { args: { text: string }; reply: boolean }

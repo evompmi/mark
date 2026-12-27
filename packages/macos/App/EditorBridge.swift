@@ -1,9 +1,33 @@
+import MarkTextCore
 import WebKit
 
 struct EditorSnapshot {
   /// The document as the engine writes it, which can differ in detail from the file it came from.
   var markdown: String
   var words: Int
+}
+
+struct Heading: Identifiable, Equatable {
+  var id: String
+  var text: String
+  var level: Int
+}
+
+struct SearchState: Equatable {
+  /// Zero-based index of the selected match.
+  var index: Int?
+  var count = 0
+  var error: String?
+}
+
+struct SearchOptions: Equatable {
+  var isCaseSensitive = false
+  var isWholeWord = false
+  var isRegularExpression = false
+
+  fileprivate var payload: [String: Any] {
+    ["isCaseSensitive": isCaseSensitive, "isWholeWord": isWholeWord, "isRegexp": isRegularExpression]
+  }
 }
 
 enum EditorError: LocalizedError {
@@ -23,6 +47,9 @@ enum EditorError: LocalizedError {
   func editorDidChange()
   func editorDidCrash()
   func editorOpen(link: String)
+  func editorDidChange(headings: [Heading])
+  func editorDidChange(activeHeading: String?)
+  func editorDidChange(search: SearchState)
 }
 
 /// Runs Muya in a web view. This is the only type that talks to JavaScript.
@@ -31,6 +58,15 @@ final class EditorBridge: NSObject {
   let webView: EditorWebView
   weak var delegate: (any EditorBridgeDelegate)?
   private(set) var lastScriptError: String?
+
+  /// Starting a web process takes a moment, so the next document's editor is started ahead of time.
+  private static var spare: EditorBridge?
+
+  static func make() -> EditorBridge {
+    let bridge = spare ?? EditorBridge()
+    spare = EditorBridge()
+    return bridge
+  }
 
   private var isReady = false
   private var readyWaiters: [CheckedContinuation<Void, Never>] = []
@@ -73,6 +109,40 @@ final class EditorBridge: NSObject {
       try? await Task.sleep(for: .milliseconds(5))
     }
     webView.keysSent -= expected - ((try? await call("return window.host.keysSeen()") as? Int) ?? expected)
+  }
+
+  /// Shows a newer version of the same file. Returns `nil`, and changes nothing, if the document
+  /// no longer reads `expected`.
+  func reload(_ markdown: String, id: UUID, expecting expected: String?) async throws -> EditorSnapshot? {
+    await waitForTypedKeys()
+    let reply = try await call(
+      "return window.host.reload(markdown, expected)", ["markdown": markdown, "expected": expected ?? NSNull()])
+    return reply is [String: Any] ? try snapshot(from: reply, id: id) : nil
+  }
+
+  func select(from start: TextPosition, to end: TextPosition) {
+    func position(_ value: TextPosition) -> [String: Int] { ["line": value.line, "ch": value.column] }
+    send("window.host.select(value.anchor, value.focus)", ["anchor": position(start), "focus": position(end)])
+  }
+
+  func reveal(heading: String) { send("window.host.revealHeading(value)", heading) }
+  func selectedText() async -> String { (try? await call("return window.host.selectedText()") as? String) ?? "" }
+
+  /// An empty text removes the highlights.
+  func search(_ text: String, _ options: SearchOptions, selectingMatch: Bool) async -> SearchState {
+    await search("search(text, options, select)", ["text": text, "options": options.payload, "select": selectingMatch])
+  }
+
+  func find(next: Bool) async -> SearchState { await search("find(direction)", ["direction": next ? "next" : "previous"]) }
+
+  func replace(with text: String, _ options: SearchOptions, all: Bool) async -> SearchState {
+    await search("replace(text, options, all)", ["text": text, "options": options.payload, "all": all])
+  }
+
+  func endSearch() { send("window.host.endSearch()") }
+
+  private func search(_ function: String, _ arguments: [String: Any]) async -> SearchState {
+    SearchState(try? await call("return window.host.\(function)", arguments))
   }
 
   func setDirectory(_ directory: URL) { send("window.host.setDirectory(value)", directory.path) }
@@ -133,6 +203,16 @@ extension EditorBridge: WKScriptMessageHandlerWithReply {
       readyWaiters = []
     case "changed":
       delegate?.editorDidChange()
+    case "outlineChanged":
+      let headings = arguments["headings"] as? [[String: Any]] ?? []
+      delegate?.editorDidChange(
+        headings: headings.map {
+          Heading(id: $0["id"] as? String ?? "", text: $0["text"] as? String ?? "", level: $0["level"] as? Int ?? 1)
+        })
+    case "activeHeadingChanged":
+      delegate?.editorDidChange(activeHeading: text("id").isEmpty ? nil : text("id"))
+    case "searchChanged":
+      delegate?.editorDidChange(search: SearchState(arguments))
     case "scriptError":
       lastScriptError = text("message")
       NSLog("Editor script error: \(text("message"))")
@@ -159,6 +239,19 @@ extension EditorBridge: WKScriptMessageHandlerWithReply {
       return (nil, "Unknown request \(name)")
     }
     return (nil, nil)
+  }
+}
+
+extension SearchState {
+  fileprivate init(_ reply: Any?) {
+    let reply = reply as? [String: Any] ?? [:]
+    index = (reply["index"] as? Int).flatMap { $0 < 0 ? nil : $0 }
+    count = reply["count"] as? Int ?? 0
+    error = switch reply["error"] as? String {
+    case "invalid": "This isn’t a valid regular expression."
+    case "matchesNothing": "This regular expression matches empty text."
+    default: nil
+    }
   }
 }
 

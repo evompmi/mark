@@ -11,7 +11,7 @@ After the first `build.sh`, the Xcode project also builds and runs on its own. R
 
 | Folder | Contents |
 | --- | --- |
-| `MarkTextCore/` | Reading and writing files: encodings, line endings, safe saves. No interface code. |
+| `MarkTextCore/` | Files and folders: encodings, line endings, safe saves, watching for changes, folder search. No interface code. |
 | `App/` | Windows, menus and the bridge to the editor |
 | `AppTests/` | Tests that drive the real editor in a real window |
 | `../editor-host/` | The web page that runs Muya; `src/bridge.ts` lists every message to Swift |
@@ -22,3 +22,7 @@ Rules to keep:
 - Ask the editor for a snapshot before saving or closing. It waits for keys that are still on their way.
 - `Fixtures/marktext-files.json` was produced by MarkText's own load and save code. Don't edit it by hand.
 - The code page tables come from iconv-lite through `Tools/generate-code-pages.js`. Apple's converters give different bytes for some East Asian encodings.
+- Swap editors through `Workspace.onSelect`, not in a SwiftUI view, or the first keys typed in a new tab get lost.
+- Don't use SwiftUI's `reorderable` for tabs. It never releases closed documents (macOS 27.3).
+- WebKit doesn't draw while the window is completely covered, so a screenshot of a covered window shows an empty editor.
+- `rg` comes from the `@vscode/ripgrep` package in `../editor-host` and is copied into the app when it is built.
