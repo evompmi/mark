@@ -1,0 +1,11 @@
+#!/bin/sh
+# The `marktext` command. It is meant to be called through a link in a folder of the user's PATH.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+exec "$(dirname "$self")/../MacOS/MarkText Native" --cli "$@"

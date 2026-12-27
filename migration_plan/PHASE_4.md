@@ -6,8 +6,8 @@ Too large to try in one go, so it is split into parts.
 | --- | --- | --- |
 | 4a | Settings, themes, focus and typewriter modes, zoom | Done, 27 December 2026 |
 | 4b | Source code mode, command palette, custom shortcuts | Done, 27 December 2026 |
-| 4c | HTML and PDF export, printing, Pandoc, copying and uploading images | Built 27 December 2026, waiting for you to try it |
-| 4d | Languages, command line, always on top, screenshots, image and diagram viewer, remaining items | Next |
+| 4c | HTML and PDF export, printing, Pandoc, copying and uploading images | Done, 27 December 2026 |
+| 4d | Languages, command line, always on top, screenshots, image and diagram viewer, remaining items | Built, waiting for a try-out |
 
 ## 4a
 
@@ -73,3 +73,26 @@ Pandoc and PicGo aren't installed on this Mac. The tests use small scripts in th
 ### What WebKit lacks
 
 WebKit has no bookmarks, repeats no header or footer reliably, and ignores the rule that keeps a heading with its text. `PDFRenderer.swift` adds these: it marks the headings and links before printing, and draws the pages again with what it found.
+
+## 4d
+
+- **Viewer:** a click on a picture or diagram in Reading Mode, Space on a selected picture, ⌘-click on a picture, or the eye button on a diagram. Zoom with the wheel, a pinch or `+` and `-`; drag or use the arrow keys to move. Diagrams can be saved as SVG or PNG, and everything can be copied.
+- **Edit > Insert Screenshot…** (⌥⌘A). The pictures are kept in `~/Library/Application Support/MarkText Native/screenshot`, and inserted as the image settings say.
+- **Window > Always on Top**, for each window.
+- **Command line:** MarkText Native > Install Command Line Tool… puts `marktext` into the first folder it can write to: `/opt/homebrew/bin`, `/usr/local/bin` or `~/.local/bin`. It never replaces another program's file. Options: `--new-window`, `--read-only`, `--version`, `--help`.
+- **Languages:** the 14 languages of MarkText, following the system or chosen in Settings > General.
+- **Smaller items:** Move To…, Add Folder…, line endings in the Edit menu, collapsible headings in the outline, the Help menu, a Dock menu, and settings for the search in folders.
+
+### Languages
+
+MarkText's translations are used wherever it has the same text, which is about two thirds of this app's texts. French is complete, with texts written for this app. The other 12 languages show the remaining third in English. `packages/macos/languages/README.md` says how to add to them.
+
+### Differences from MarkText
+
+- MarkText's options for Chromium (`--disable-gpu` and others) are gone.
+- A new language applies at the next launch.
+- There are no developer tools or update check in the menus.
+
+### Not tested automatically
+
+Taking a real screenshot (macOS asks for permission to record the screen the first time), the save panel for diagrams, and the Dock menu.

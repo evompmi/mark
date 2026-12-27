@@ -52,6 +52,13 @@ enum EditorOptions {
       values[name] = preferences.bool(name)
     }
     values["codeFontFamily"] = fontFamily("codeFontFamily", fallback: "Menlo, monospace")
+    values["language"] = AppLanguage.current
+    values["viewerLabels"] = [
+      "title": String(localized: "Preview"), "close": String(localized: "Close"), "zoomIn": String(localized: "Zoom In"),
+      "zoomOut": String(localized: "Zoom Out"), "actualSize": String(localized: "Actual Size"), "fit": String(localized: "Fit to Window"),
+      "copy": String(localized: "Copy Image"), "copied": String(localized: "Copied"), "saveSvg": String(localized: "Save as SVG…"),
+      "savePng": String(localized: "Save as PNG…"),
+    ]
     values["codeFontSize"] = preferences.double("codeFontSize")
     return values
   }

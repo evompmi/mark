@@ -3,6 +3,8 @@ import Foundation
 public struct ToolError: LocalizedError, Equatable {
   public var message: String
   public var errorDescription: String? { message }
+
+  public init(message: String) { self.message = message }
 }
 
 /// Finds and runs programs that the user installed, such as Pandoc.
@@ -94,7 +96,7 @@ public enum CommandLineTool {
     let wasTerminated = process.terminationReason == .uncaughtSignal
     watchdog.cancel()
     func text(_ file: URL) -> String { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
-    if wasTerminated { throw ToolError(message: "“\(program.lastPathComponent)” stopped before it was done.") }
+    if wasTerminated { throw ToolError(message: String(localized: "“\(program.lastPathComponent)” stopped before it was done.")) }
     return Output(status: process.terminationStatus, output: text(outputFile), errors: text(errorFile))
   }
 }

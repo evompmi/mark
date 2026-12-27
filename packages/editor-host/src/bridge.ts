@@ -27,6 +27,14 @@ export interface HostRequests {
   chooseImage: { args: null; reply: string }
   completeImagePath: { args: { path: string }; reply: { file: string; isDirectory: boolean }[] }
   fetchLinkHTML: { args: { url: string }; reply: string }
+  /** The image or diagram viewer covers the document, or no longer does. */
+  viewerChanged: { args: { isOpen: boolean }; reply: null }
+  viewerFailed: { args: { message: string }; reply: null }
+  /** Image data is always Base64. */
+  copyImage: { args: { data: string }; reply: null }
+  copyImageFrom: { args: { url: string }; reply: null }
+  saveImage: { args: { name: string; data: string }; reply: null }
+  fetchImage: { args: { url: string }; reply: string }
   openLink: { args: { href: string }; reply: null }
 }
 

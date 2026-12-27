@@ -280,7 +280,7 @@ extension Array {
           found[file.url.canonicalPath] = file
           if found.count == 1 { publish() }
           if found.count == Self.fileLimit {
-            problem = "Only the first \(Self.fileLimit) files are shown."
+            problem = String(localized: "Only the first \(Self.fileLimit) files are shown.")
             break search
           }
         }
@@ -291,7 +291,7 @@ extension Array {
     if Task.isCancelled { return }
     publish()
     isRunning = false
-    message = problem ?? (found.isEmpty ? "No results" : nil)
+    message = problem ?? (found.isEmpty ? String(localized: "No results") : nil)
   }
 }
 

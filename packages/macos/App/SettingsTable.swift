@@ -28,24 +28,51 @@ struct Setting: Identifiable {
   let kind: Kind
   /// Shown only while another setting has a certain value.
   var condition: (key: String, value: AnyHashable)?
+
+  init(id: String, title: String.LocalizationValue, note: String.LocalizationValue? = nil, kind: Kind, condition: (key: String, value: AnyHashable)? = nil) {
+    self.id = id
+    self.title = String(localized: title)
+    self.note = note.map { String(localized: $0) }
+    self.kind = kind
+    self.condition = condition
+  }
 }
 
 struct SettingsSection: Identifiable {
   var id: String { title }
   let title: String
   let settings: [Setting]
+
+  init(name: String, settings: [Setting]) {
+    title = name
+    self.settings = settings
+  }
+
+  init(title: String.LocalizationValue, settings: [Setting]) { self.init(name: String(localized: title), settings: settings) }
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-  case general = "General"
-  case appearance = "Appearance"
-  case editing = "Editing"
-  case files = "Files & Saving"
-  case markdown = "Markdown"
-  case images = "Images"
-  case shortcuts = "Shortcuts"
+  case general
+  case appearance
+  case editing
+  case files
+  case markdown
+  case images
+  case shortcuts
 
   var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .general: String(localized: "General")
+    case .appearance: String(localized: "Appearance")
+    case .editing: String(localized: "Editing")
+    case .files: String(localized: "Files & Saving")
+    case .markdown: String(localized: "Markdown")
+    case .images: String(localized: "Images")
+    case .shortcuts: String(localized: "Shortcuts")
+    }
+  }
 
   var symbol: String {
     switch self {
@@ -63,6 +90,14 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general:
       [
+        SettingsSection(
+          title: "Language",
+          settings: [
+            .choice(
+              AppLanguage.setting, "Interface language",
+              names: [(String(localized: "Same as the system"), "")] + AppLanguage.all.map { ($0.title, $0.name) },
+              note: "Changes when you open the app again.")
+          ]),
         SettingsSection(
           title: "Opening",
           settings: [
@@ -115,7 +150,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         SettingsSection(
           title: "Page",
           settings: [
-            .choice("zoom", "Zoom", stride(from: 0.5, through: 2, by: 0.125).map { (Self.percent($0), $0) }),
+            .choice("zoom", "Zoom", names: stride(from: 0.5, through: 2, by: 0.125).map { (Self.percent($0), $0) }),
             .toggle("hideScrollbar", "Hide scroll bars"),
             Setting(id: "customCss", title: "Custom CSS", note: "Applies to the document, not to the sidebar or tabs.", kind: .code),
           ]),
@@ -184,9 +219,21 @@ enum SettingsPage: String, CaseIterable, Identifiable {
               "endOfLine", "Line endings of new files", [("Default", "default"), ("LF (macOS and Linux)", "lf"), ("CRLF (Windows)", "crlf")],
               note: "Existing files keep theirs."),
             .toggle("autoNormalizeLineEndings", "Change line endings to LF when opening files"),
-            .choice("defaultEncoding", "Encoding of new files", TextEncoding.displayNames.sorted { $0.value < $1.value }.map { ($0.value, $0.key) }),
+            .choice("defaultEncoding", "Encoding of new files", names: TextEncoding.displayNames.sorted { $0.value < $1.value }.map { ($0.value, $0.key) }),
             .toggle("autoGuessEncoding", "Detect the encoding of files"),
             .choice("trimTrailingNewline", "Empty lines at the end", [("Remove", 0), ("Keep one", 1), ("As in the file", 2), ("Don’t change", 3)]),
+          ]),
+        SettingsSection(
+          title: "Search in Folders",
+          settings: [
+            .toggle("searchIncludeHidden", "Include hidden files"),
+            .toggle("searchNoIgnore", "Include files that Git ignores"),
+            .toggle("searchFollowSymlinks", "Follow symbolic links"),
+            Setting(
+              id: "searchMaxFileSize", title: "Largest file", note: "Such as 500K or 10M. Leave empty for no limit.", kind: .text(prompt: "10M")),
+            Setting(
+              id: "searchExclusions", title: "Leave out", note: "One pattern per line, such as *.tmp or **/drafts/**.",
+              kind: .lines(prompt: "*.tmp")),
           ]),
         SettingsSection(
           title: "Export",
@@ -234,8 +281,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
           title: "Lists",
           settings: [
             .toggle("preferLooseListItem", "Prefer loose lists", note: "Puts an empty line between items."),
-            .choice("bulletListMarker", "Bullet", [("-", "-"), ("*", "*"), ("+", "+")]),
-            .choice("orderListDelimiter", "After numbers", [(".", "."), (")", ")")]),
+            .choice("bulletListMarker", "Bullet", names: [("-", "-"), ("*", "*"), ("+", "+")]),
+            .choice("orderListDelimiter", "After numbers", names: [(".", "."), (")", ")")]),
             .choice("listIndentation", "Indentation", [("DocFX style", "dfm")] + Self.spaces),
           ]),
         SettingsSection(
@@ -264,8 +311,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         SettingsSection(
           title: "Diagrams",
           settings: [
-            .choice("mermaidLightTheme", "Mermaid in light themes", Self.mermaid),
-            .choice("mermaidDarkTheme", "Mermaid in dark themes", Self.mermaid),
+            .choice("mermaidLightTheme", "Mermaid in light themes", names: Self.mermaid),
+            .choice("mermaidDarkTheme", "Mermaid in dark themes", names: Self.mermaid),
             .choice("sequenceTheme", "Sequence diagrams", [("Hand drawn", "hand"), ("Simple", "simple")]),
             Setting(
               id: "plantumlServer", title: "PlantUML server", note: "PlantUML diagrams are sent to this server to be drawn.",
@@ -275,7 +322,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
   }
 
-  private static let spaces: [(String, AnyHashable)] = [("1 space", 1), ("2 spaces", 2), ("3 spaces", 3), ("4 spaces", 4), ("Tab", "tab")]
+  private static let spaces: [(String.LocalizationValue, AnyHashable)] = [("1 space", 1), ("2 spaces", 2), ("3 spaces", 3), ("4 spaces", 4), ("Tab", "tab")]
   private static let mermaid: [(String, AnyHashable)] = [
     "default", "forest", "neutral", "base", "dark", "neo", "neo-dark", "redux", "redux-dark", "redux-color", "redux-dark-color",
   ].map { ($0, $0) }
@@ -284,18 +331,27 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 }
 
 extension Setting {
-  static func toggle(_ id: String, _ title: String, note: String? = nil, when condition: (String, AnyHashable)? = nil) -> Setting {
+  static func toggle(_ id: String, _ title: String.LocalizationValue, note: String.LocalizationValue? = nil, when condition: (String, AnyHashable)? = nil) -> Setting {
     Setting(id: id, title: title, note: note, kind: .toggle, condition: condition.map { (key: $0.0, value: $0.1) })
   }
 
-  static func choice(_ id: String, _ title: String, _ options: [(String, AnyHashable)], note: String? = nil, when condition: (String, AnyHashable)? = nil) -> Setting {
+  static func choice(
+    _ id: String, _ title: String.LocalizationValue, _ options: [(String.LocalizationValue, AnyHashable)], note: String.LocalizationValue? = nil, when condition: (String, AnyHashable)? = nil
+  ) -> Setting {
+    choice(id, title, names: options.map { (String(localized: $0.0), $0.1) }, note: note, when: condition)
+  }
+
+  /// With options whose names are the same in every language.
+  static func choice(
+    _ id: String, _ title: String.LocalizationValue, names: [(String, AnyHashable)], note: String.LocalizationValue? = nil, when condition: (String, AnyHashable)? = nil
+  ) -> Setting {
     Setting(
-      id: id, title: title, note: note, kind: .choice(options.map { Option(title: $0.0, value: $0.1) }),
+      id: id, title: title, note: note, kind: .choice(names.map { Option(title: $0.0, value: $0.1) }),
       condition: condition.map { (key: $0.0, value: $0.1) })
   }
 
   static func number(
-    _ id: String, _ title: String, _ range: ClosedRange<Double>, step: Double, unit: String = "", when condition: (String, AnyHashable)? = nil
+    _ id: String, _ title: String.LocalizationValue, _ range: ClosedRange<Double>, step: Double, unit: String = "", when condition: (String, AnyHashable)? = nil
   ) -> Setting {
     Setting(id: id, title: title, kind: .number(range, step: step, unit: unit), condition: condition.map { (key: $0.0, value: $0.1) })
   }

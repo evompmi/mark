@@ -129,7 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return true
   }
 
-  func application(_ application: NSApplication, open urls: [URL]) { open(urls) }
+  func application(_ application: NSApplication, open urls: [URL]) {
+    urls.filter(CommandLineInterface.isRequest).compactMap(CommandLineInterface.take).forEach(perform)
+    open(urls.filter { !CommandLineInterface.isRequest($0) })
+  }
 
   static var isRunningTests: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
 
@@ -150,10 +153,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Task { if await panel.begin() == .OK { open(panel.urls) } }
   }
 
+  private func perform(_ request: CommandLineInterface.Request) {
+    if !request.files.isEmpty {
+      open(request.files, newWindow: request.newWindow, readOnly: request.readOnly)
+    } else if request.newWindow || windows.isEmpty {
+      newWindow(nil)
+    }
+  }
+
+  @objc func installCommandLineTool(_ sender: Any?) {
+    let alert = NSAlert()
+    do {
+      let link = try CommandLineInterface.install()
+      alert.messageText = String(localized: "The “marktext” command is installed.")
+      alert.informativeText = String(localized: "It is in \(link.deletingLastPathComponent().path). Try “marktext --help” in Terminal.")
+    } catch {
+      alert.alertStyle = .warning
+      alert.messageText = String(localized: "The command couldn’t be installed.")
+      alert.informativeText = error.localizedDescription
+    }
+    alert.runModal()
+  }
+
+  @objc func openWebsite(_ item: NSMenuItem) { NSWorkspace.shared.open(URL(string: item.representedObject as! String)!) }
+
+  func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    let menu = NSMenu()
+    menu.addItem(withTitle: String(localized: "New Window"), action: #selector(newWindow(_:)), keyEquivalent: "")
+    menu.addItem(withTitle: String(localized: "Open…"), action: #selector(openDocument(_:)), keyEquivalent: "")
+    return menu
+  }
+
   /// Opens files as tabs and folders in the sidebar of the front window.
-  func open(_ urls: [URL]) {
+  func open(_ urls: [URL], newWindow: Bool = false, readOnly: Bool = false) {
     guard !urls.isEmpty else { return }
-    let front = windows.first { $0.window === NSApp.mainWindow } ?? windows.last ?? addWindow()
+    let front = newWindow ? addWindow() : windows.first { $0.window === NSApp.mainWindow } ?? windows.last ?? addWindow()
     front.window?.makeKeyAndOrderFront(nil)
     var files: [URL] = []
     var imports: [URL] = []
@@ -163,16 +197,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       } else if Pandoc.canImport(url) {
         imports.append(url)
       } else if let owner = windows.first(where: { $0 !== front && $0.workspace.tab(for: url) != nil }) {
-        owner.openFile(url, asPreview: false)
+        owner.openFiles([url.standardizedFileURL], readOnly: readOnly)
+        owner.window?.makeKeyAndOrderFront(nil)
       } else {
         if Preferences.shared.bool("openFilesInNewWindow"), !front.isUnused || !files.isEmpty {
-          addWindow().openFiles([url.standardizedFileURL])
+          addWindow().openFiles([url.standardizedFileURL], readOnly: readOnly)
         } else {
           files.append(url.standardizedFileURL)
         }
       }
     }
-    front.openFiles(files)
+    front.openFiles(files, readOnly: readOnly)
     if !imports.isEmpty { front.importFiles(imports) }
   }
 
@@ -234,7 +269,7 @@ extension AppDelegate: NSMenuItemValidation {
 
 /// Filled each time it opens, because the system keeps the list.
 final class RecentDocumentsMenu: NSObject, NSMenuDelegate {
-  let menu = NSMenu(title: "Open Recent")
+  let menu = NSMenu(localized: "Open Recent")
 
   override init() {
     super.init()
@@ -253,7 +288,7 @@ final class RecentDocumentsMenu: NSObject, NSMenuDelegate {
       item.image?.size = NSSize(width: 16, height: 16)
     }
     if !urls.isEmpty { menu.addItem(.separator()) }
-    let clear = menu.addItem(withTitle: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments), keyEquivalent: "")
+    let clear = menu.addItem(withTitle: String(localized: "Clear Menu"), action: #selector(NSDocumentController.clearRecentDocuments), keyEquivalent: "")
     clear.target = urls.isEmpty ? nil : NSDocumentController.shared
     clear.isEnabled = !urls.isEmpty
   }

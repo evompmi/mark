@@ -1,7 +1,20 @@
 import {
+  de,
+  en,
+  es,
+  fr,
+  it,
+  ja,
+  ko,
+  nl,
+  pl,
+  pt,
+  ru,
+  tr,
+  zhCN,
+  zhTW,
   CodeBlockLanguageSelector,
   EmojiSelector,
-  en,
   FootnoteTool,
   ImageEditTool,
   ImagePathPicker,
@@ -31,6 +44,7 @@ import { type Appearance, applyStyles, themeOptions } from './appearance'
 import type { ExportOptions } from './export'
 import { type Heading, request, type SearchState } from './bridge'
 import { samePlace, type SearchOptions, SourceEditor, type SourceState } from './source'
+import { closeViewer, type DiagramPayload, viewDiagram, viewImage } from './viewer'
 import './style.css'
 
 interface DocumentPayload {
@@ -340,6 +354,8 @@ const applyAppearance = (next: Appearance) => {
   }
 }
 
+const locales = [en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zhCN, zhTW]
+
 const createEditor = (payload: DocumentPayload, blocks?: TState[]) => {
   muya?.destroy()
   const element = document.createElement('div')
@@ -349,7 +365,7 @@ const createEditor = (payload: DocumentPayload, blocks?: TState[]) => {
     ...(appearance && { ...themeOptions(appearance), focusMode: appearance.focusMode }),
     markdown: payload.markdown,
     json: blocks,
-    locale: en,
+    locale: locales.find(({ name }) => name === appearance?.language) ?? en,
     documentId: () => documentId,
     clipboardText: () => request('readClipboardText', null),
     clipboardWriteText: (text) => request('writeClipboardText', { text }),
@@ -376,9 +392,17 @@ const createEditor = (payload: DocumentPayload, blocks?: TState[]) => {
     ({ event, formatType, data }: { event: MouseEvent; formatType: string; data: unknown }) => {
       if (formatType === 'link' && (event.metaKey || editor.isReadOnly)) {
         openLink((data as { href?: string }).href)
+      } else if (formatType === 'image' && event.metaKey && appearance) {
+        viewImage(data as string, appearance.viewerLabels)
       }
     }
   )
+  editor.on('preview-image', ({ data }: { data: string }) => {
+    if (appearance) viewImage(data, appearance.viewerLabels)
+  })
+  editor.on('preview-diagram', (payload: DiagramPayload) => {
+    if (appearance) viewDiagram(editor, payload, appearance.viewerLabels)
+  })
   return editor
 }
 
@@ -390,6 +414,7 @@ const host = {
       documentId = payload.id
       window.DIRNAME = payload.directory || undefined
       const state = payload.state ? (JSON.parse(payload.state) as Partial<EditorState>) : null
+      closeViewer()
       closeSource()
       muya = createEditor(payload, state?.blocks)
       headings = []
@@ -441,6 +466,7 @@ const host = {
   setSource(show: boolean, saved: string, savedMarkdown: string): { before: string; after: Snapshot } {
     const before = snapshot().markdown
     if (!muya || show === (source !== null)) return { before, after: snapshot() }
+    closeViewer()
     isLoading = true
     try {
       if (show) {
@@ -579,6 +605,11 @@ const host = {
   setDirectory(directory: string) {
     window.DIRNAME = directory || undefined
     muya?.invalidateImageCache()
+  },
+
+  /** Inserts a picture at the caret, as if it had been pasted. */
+  pasteImage(path: string) {
+    void muya?.pasteImage(path)
   },
 
   reloadImages() {

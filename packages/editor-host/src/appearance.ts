@@ -1,5 +1,6 @@
 import type { IMuyaOptions } from '@muyajs/core'
 import { isDarkThemeId, resolveMermaidTheme } from '../../desktop/src/common/theme'
+import type { ViewerLabels } from './viewer'
 import * as themes from '../../desktop/src/renderer/src/util/themeColor'
 
 export interface Appearance {
@@ -22,6 +23,9 @@ export interface Appearance {
   texMathGfm: boolean
   texMathSingleBackslash: boolean
   texMathDoubleBackslash: boolean
+  /** MarkText's name for the language, such as `zh-CN`. */
+  language: string
+  viewerLabels: ViewerLabels
 }
 
 // The light theme is the engine's default, which only lacks these two names.

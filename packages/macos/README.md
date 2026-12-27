@@ -14,6 +14,7 @@ After the first `build.sh`, the Xcode project also builds and runs on its own. R
 | `MarkTextCore/` | Files and folders: encodings, line endings, safe saves, watching for changes, folder search. No interface code. |
 | `App/` | Windows, menus and the bridge to the editor |
 | `AppTests/` | Tests that drive the real editor in a real window |
+| `languages/` | Translations, and the script that turns them into `App/Localizable.xcstrings` |
 | `../editor-host/` | The web page that runs Muya; `src/bridge.ts` lists every message to Swift |
 
 Rules to keep:
@@ -34,3 +35,6 @@ Rules to keep:
 - `PDFRenderer` prints in a web view of its own, without scripts from the document. WebKit loses links that are nested, have no height or are inside partly transparent blocks.
 - The page reuses the desktop app's export code (`../editor-host/src/export.ts`), so changes to `exportHtml.ts` and `pdf.ts` there also change this app.
 - Run other programs through `CommandLineTool`. Apps don't get the `PATH` from the user's shell.
+- Texts of the interface need `String(localized:)` or a parameter of type `String.LocalizationValue`. Don't put a condition between two of them inside an array: the compiler hangs while it collects the texts (Xcode 27).
+- Tests run in English, which the shared scheme sets.
+- The `marktext` command passes its request on as a small file that the app opens (`App/CommandLineInterface.swift`).

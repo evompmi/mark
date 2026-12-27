@@ -126,7 +126,7 @@ public struct Pandoc: Sendable {
 
   private func failure(_ result: CommandLineTool.Output) -> ToolError {
     let message = result.errors.trimmingCharacters(in: .whitespacesAndNewlines)
-    return ToolError(message: message.isEmpty ? "Pandoc stopped with error \(result.status)." : message)
+    return ToolError(message: message.isEmpty ? String(localized: "Pandoc stopped with error \(result.status).") : message)
   }
 
   /// What `gfm` always reads and therefore doesn't list, but `markdown` does.

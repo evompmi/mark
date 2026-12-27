@@ -194,7 +194,7 @@ final class WorkspaceWindowController: NSWindowController {
     panel.allowedContentTypes = DocumentType.openable
     panel.allowsOtherFileTypes = true
     panel.isExtensionHidden = false
-    panel.nameFieldStringValue = model.url?.lastPathComponent ?? "Untitled.md"
+    panel.nameFieldStringValue = model.url?.lastPathComponent ?? String(localized: "Untitled") + ".md"
     panel.directoryURL = (model.url ?? workspace.folders.roots.first.map { $0.url.appendingPathComponent("a") })?.deletingLastPathComponent()
     guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return false }
     // The save panel has already asked about replacing an existing file.
@@ -210,7 +210,7 @@ final class WorkspaceWindowController: NSWindowController {
     } catch DocumentFileError.changedOnDisk {
       switch await ask(
         "“\(model.title)” was changed by another app.",
-        "Saving replaces those changes with your version.", ["Save As…", "Replace", "Cancel"], destructive: 1)
+        String(localized: "Saving replaces those changes with your version."), ["Save As…", "Replace", "Cancel"], destructive: 1)
       {
       case 0: return await saveAs(model)
       case 1: return await write(model, to: url, overwriting: true)
@@ -233,12 +233,12 @@ final class WorkspaceWindowController: NSWindowController {
   }
 
   /// Index of the chosen button.
-  func ask(_ title: String, _ detail: String, _ buttons: [String], destructive: Int? = nil) async -> Int {
+  func ask(_ title: String.LocalizationValue, _ detail: String, _ buttons: [String.LocalizationValue], destructive: Int? = nil) async -> Int {
     let alert = NSAlert()
-    alert.messageText = title
+    alert.messageText = String(localized: title)
     alert.informativeText = detail
     for (index, name) in buttons.enumerated() {
-      let button = alert.addButton(withTitle: name)
+      let button = alert.addButton(withTitle: String(localized: name))
       button.hasDestructiveAction = index == destructive
       if name == "Cancel" { button.keyEquivalent = "\u{1b}" }
     }
@@ -259,10 +259,13 @@ final class WorkspaceWindowController: NSWindowController {
       guard tab.isEdited, discarded[tab.id] != tab.changeCount else { continue }
       workspace.select(tab)
       window?.makeKeyAndOrderFront(nil)
+      // Inside the list of buttons, this condition makes the compiler hang while it collects texts.
+      var saveTitle: String.LocalizationValue = "Save"
+      if tab.isReadOnly { saveTitle = "Switch to Edit Mode and Save" }
       switch await ask(
         "Do you want to save the changes you made to “\(tab.title)”?",
-        "Your changes will be lost if you don’t save them.",
-        [tab.isReadOnly ? "Switch to Edit Mode and Save" : "Save", "Cancel", "Don’t Save"], destructive: 2)
+        String(localized: "Your changes will be lost if you don’t save them."),
+        [saveTitle, "Cancel", "Don’t Save"], destructive: 2)
       {
       case 0:
         tab.setReadOnly(false)
@@ -346,10 +349,13 @@ extension WorkspaceWindowController: WorkspaceActions {
   }
 
   /// Opens the files one after the other, so their tabs are in the same order.
-  func openFiles(_ urls: [URL]) {
+  func openFiles(_ urls: [URL], readOnly: Bool = false) {
     Task {
       for url in urls {
-        do { try await open(url) } catch {
+        do {
+          try await open(url)
+          if readOnly { workspace.tab(for: url)?.setReadOnly(true) }
+        } catch {
           _ = await ask("“\(url.lastPathComponent)” couldn’t be opened.", error.localizedDescription, ["OK"])
         }
       }
@@ -374,13 +380,13 @@ extension WorkspaceWindowController: WorkspaceActions {
   func rename(_ tab: DocumentModel) {
     guard let url = tab.url, let window else { return }
     let alert = NSAlert()
-    alert.messageText = "Rename “\(tab.title)”"
+    alert.messageText = String(localized: "Rename “\(tab.title)”")
     let field = NSTextField(string: tab.title)
     field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
     alert.accessoryView = field
     alert.window.initialFirstResponder = field
-    alert.addButton(withTitle: "Rename")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Rename"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     Task {
       guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn, field.stringValue != tab.title else { return }
       if let renamed = await rename(url, to: field.stringValue) { workspace.folders.refresh(renamed.deletingLastPathComponent()) }
@@ -390,7 +396,7 @@ extension WorkspaceWindowController: WorkspaceActions {
   func revealInSidebar(_ tab: DocumentModel) {
     guard let url = tab.url else { return }
     guard workspace.folders.node(for: url) != nil else {
-      return report("This file isn’t in the sidebar.", "Add its folder to the sidebar first.")
+      return report("This file isn’t in the sidebar.", String(localized: "Add its folder to the sidebar first."))
     }
     workspace.pane = .files
     sidebar.isCollapsed = false
@@ -404,7 +410,7 @@ extension WorkspaceWindowController: WorkspaceActions {
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.allowsMultipleSelection = true
-    panel.prompt = "Add"
+    panel.prompt = String(localized: "Add")
     guard let window else { return }
     Task { if await panel.beginSheetModal(for: window) == .OK { panel.urls.forEach(show(folder:)) } }
   }
@@ -424,7 +430,7 @@ extension WorkspaceWindowController: WorkspaceActions {
 
   func createItem(isFolder: Bool, in folder: URL) -> URL? {
     for number in 1...999 {
-      let name = (isFolder ? "New Folder" : "Untitled") + (number == 1 ? "" : " \(number)")
+      let name = (isFolder ? String(localized: "New Folder") : String(localized: "Untitled")) + (number == 1 ? "" : " \(number)")
       do {
         return try isFolder ? FileOperations.createFolder(named: name, in: folder) : FileOperations.createFile(named: name, in: folder)
       } catch FileOperationError.alreadyExists {
@@ -454,7 +460,7 @@ extension WorkspaceWindowController: WorkspaceActions {
   }
 
   func trash(_ url: URL) async {
-    guard await ask("Move “\(url.lastPathComponent)” to the Trash?", "You can put it back from the Trash.", ["Move to Trash", "Cancel"], destructive: 0) == 0
+    guard await ask("Move “\(url.lastPathComponent)” to the Trash?", String(localized: "You can put it back from the Trash."), ["Move to Trash", "Cancel"], destructive: 0) == 0
     else { return }
     do { try await NSWorkspace.shared.recycle([url]) } catch {
       report("“\(url.lastPathComponent)” couldn’t be moved to the Trash.", error.localizedDescription)
@@ -462,7 +468,7 @@ extension WorkspaceWindowController: WorkspaceActions {
   }
 
   /// Moves a file or folder, and tells every open document inside it about its new place.
-  private func relocate(_ url: URL, failure: String, _ operation: () throws -> URL) async -> URL? {
+  private func relocate(_ url: URL, failure: String.LocalizationValue, _ operation: () throws -> URL) async -> URL? {
     // These paths can only be compared while the files are still in their old place.
     let affected = AppDelegate.shared.windows.flatMap(\.workspace.tabs).compactMap { tab -> (DocumentModel, String)? in
       (tab.url?.path(below: url)).map { (tab, $0) }
@@ -479,7 +485,7 @@ extension WorkspaceWindowController: WorkspaceActions {
     }
   }
 
-  private func report(_ title: String, _ detail: String) { Task { _ = await ask(title, detail, ["OK"]) } }
+  private func report(_ title: String.LocalizationValue, _ detail: String) { Task { _ = await ask(title, detail, ["OK"]) } }
 
   private func perform(_ action: @escaping () async throws -> Void) {
     Task { do { try await action() } catch { report("The file couldn’t be opened.", error.localizedDescription) } }
@@ -499,16 +505,17 @@ extension WorkspaceWindowController: NSToolbarDelegate {
     let item = NSToolbarItem(itemIdentifier: identifier)
     switch identifier {
     case Self.sidebarButton:
-      item.label = "Sidebar"
-      item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Show or Hide Sidebar")
+      item.label = String(localized: "Sidebar")
+      item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: String(localized: "Show or Hide Sidebar"))
+      item.toolTip = String(localized: "Show or Hide Sidebar")
       item.action = #selector(toggleSidebarPane)
     case Self.outlineButton:
-      item.label = "Outline"
-      item.image = NSImage(systemSymbolName: "list.bullet.indent", accessibilityDescription: "Show or Hide Outline")
+      item.label = String(localized: "Outline")
+      item.image = NSImage(systemSymbolName: "list.bullet.indent", accessibilityDescription: String(localized: "Show or Hide Outline"))
+      item.toolTip = String(localized: "Show or Hide Outline")
       item.action = #selector(toggleOutline)
     default: return nil
     }
-    item.toolTip = "Show or Hide \(item.label)"
     item.isBordered = true
     item.target = self
     return item
@@ -584,6 +591,41 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     guard let window else { return }
     PalettePanel.show(CommandPalette(commands: Command.all(for: self)), over: window)
   }
+  @objc func addFolderToSidebar(_ sender: Any?) { addFolder(nil) }
+  @objc func toggleAlwaysOnTop(_ sender: Any?) { window?.level = window?.level == .floating ? .normal : .floating }
+  @objc func collapseOutline(_ sender: Any?) { workspace.current?.setOutlineExpanded(false) }
+  @objc func expandOutline(_ sender: Any?) { workspace.current?.setOutlineExpanded(true) }
+  @objc func setLineEnding(_ sender: NSMenuItem) {
+    if let ending = LineEnding(rawValue: sender.representedObject as! String) { workspace.current?.format.lineEnding = ending }
+  }
+
+  @objc func moveDocument(_ sender: Any?) {
+    guard let url = workspace.current?.url, let window else { return }
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.prompt = String(localized: "Move")
+    panel.directoryURL = url.deletingLastPathComponent()
+    Task {
+      guard await panel.beginSheetModal(for: window) == .OK, let folder = panel.url else { return }
+      if await moveItem(url, into: folder, asking: false) != nil {
+        workspace.folders.refresh(url.deletingLastPathComponent())
+        workspace.folders.refresh(folder)
+      }
+    }
+  }
+
+  @objc func takeScreenshot(_ sender: Any?) {
+    guard let tab = workspace.current else { return }
+    Task {
+      do {
+        guard let file = try await Screenshot.take() else { return }
+        tab.bridge?.pasteImage(file)
+      } catch { report("The screenshot couldn’t be taken.", error.localizedDescription) }
+    }
+  }
+
   @objc func toggleTabBar(_ sender: Any?) { workspace.showsTabBar.toggle() }
   @objc func selectNextTab(_ sender: Any?) { selectNeighbor(1) }
   @objc func selectPreviousTab(_ sender: Any?) { selectNeighbor(-1) }
@@ -597,16 +639,18 @@ extension WorkspaceWindowController: NSMenuItemValidation {
   private var isOutlineVisible: Bool {
     EditorOptions.showsOutlineInSidebar ? !sidebar.isCollapsed && workspace.pane == .outline : !outline.isCollapsed
   }
-  private var canEdit: Bool { workspace.current?.isReadOnly == false }
+  private var canEdit: Bool { workspace.current.map { !$0.isReadOnly && !$0.isViewing } ?? false }
 
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
-    case #selector(toggleSidebarPane): item.title = sidebar.isCollapsed ? "Show Sidebar" : "Hide Sidebar"
-    case #selector(toggleOutline): item.title = isOutlineVisible ? "Hide Outline" : "Show Outline"
+    case #selector(toggleSidebarPane): item.title = sidebar.isCollapsed ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+    case #selector(toggleOutline): item.title = isOutlineVisible ? String(localized: "Hide Outline") : String(localized: "Show Outline")
     case #selector(toggleFocusMode): item.state = workspace.modes.isFocused ? .on : .off
     case #selector(toggleTypewriterMode): item.state = workspace.modes.isTypewriter ? .on : .off
     case #selector(toggleSourceMode): item.state = workspace.modes.isSource ? .on : .off
-    case #selector(toggleTabBar): item.title = workspace.showsTabBar ? "Hide Tab Bar" : "Show Tab Bar"
+    case #selector(toggleAlwaysOnTop): item.state = window?.level == .floating ? .on : .off
+    case #selector(setLineEnding): item.state = workspace.current?.format.lineEnding.rawValue == item.representedObject as? String ? .on : .off
+    case #selector(toggleTabBar): item.title = workspace.showsTabBar ? String(localized: "Hide Tab Bar") : String(localized: "Show Tab Bar")
     case #selector(toggleReadingMode): item.state = workspace.current?.isReadOnly == true ? .on : .off
     default: break
     }
@@ -615,14 +659,15 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     switch item.action {
     case #selector(runEditorCommand) where (item.representedObject as? String)?.hasPrefix("copyAs") == true:
       return workspace.current != nil && focusedField == nil && !workspace.modes.isSource
-    case #selector(applyFormat), #selector(applyParagraph), #selector(runEditorCommand): 
+    case #selector(applyFormat), #selector(applyParagraph), #selector(runEditorCommand), #selector(takeScreenshot):
       return canEdit && focusedField == nil && !workspace.modes.isSource
     case #selector(toggleFocusMode), #selector(toggleTypewriterMode): return !workspace.modes.isSource
-    case #selector(saveDocument), #selector(showReplace): return canEdit
+    case #selector(saveDocument), #selector(showReplace), #selector(setLineEnding): return canEdit
+    case #selector(collapseOutline), #selector(expandOutline): return workspace.current?.headings.isEmpty == false
     case #selector(saveDocumentAs), #selector(showFind), #selector(findNext), #selector(findPrevious), #selector(toggleReadingMode),
       #selector(exportHTML), #selector(exportPDF), #selector(printDocument), #selector(convertWithPandoc):
       return workspace.current != nil
-    case #selector(renameDocument), #selector(revealCurrentTab): return workspace.current?.url != nil
+    case #selector(renameDocument), #selector(moveDocument), #selector(revealCurrentTab): return workspace.current?.url != nil
     case #selector(selectNextTab), #selector(selectPreviousTab): return workspace.tabs.count > 1
     case #selector(selectTab): return item.tag < workspace.tabs.count
     default: return true

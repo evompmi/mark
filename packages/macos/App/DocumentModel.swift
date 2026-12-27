@@ -31,6 +31,10 @@ struct Notice: Equatable {
   private(set) var notice: Notice?
   private(set) var headings: [Heading] = []
   private(set) var activeHeading: String?
+  /// Headings whose subheadings the outline hides.
+  var collapsedHeadings: Set<String> = []
+  /// The image or diagram viewer covers the text.
+  private(set) var isViewing = false
   /// Another app deleted or moved the file.
   private(set) var isMissing = false
   private(set) var isReadOnly = false
@@ -116,7 +120,7 @@ struct Notice: Equatable {
   }
 
   var isEdited: Bool { hasTextChanges || format != savedFormat || isMissing }
-  var title: String { url?.lastPathComponent ?? "Untitled" }
+  var title: String { url?.lastPathComponent ?? String(localized: "Untitled") }
   /// A new tab that nobody has used yet.
   var isBlank: Bool { url == nil && !isEdited && savedText.isEmpty }
 
@@ -190,6 +194,7 @@ struct Notice: Equatable {
     var options = EditorOptions.engine
     options["readOnly"] = isReadOnly
     isLoading = true
+    isViewing = false
     defer { isLoading = false }
     return try await startEditor().load(
       text, id: id, directory: url?.deletingLastPathComponent(), options: options, isSource: showsSource, state: state)
@@ -315,9 +320,9 @@ struct Notice: Equatable {
     conflict = nil
     notice = nil
     if document.usedFallbackEncoding {
-      notice = Notice(text: "The text encoding couldn’t be recognized, so some characters may look wrong. Saving won’t damage them.")
+      notice = Notice(text: String(localized: "The text encoding couldn’t be recognized, so some characters may look wrong. Saving won’t damage them."))
     } else if document.hadMixedLineEndings {
-      notice = Notice(text: "This file mixes two kinds of line ending. Saving will make them all \(format.lineEnding.displayName).")
+      notice = Notice(text: String(localized: "This file mixes two kinds of line ending. Saving will make them all \(format.lineEnding.displayName)."))
     }
   }
 
@@ -425,7 +430,7 @@ struct Notice: Equatable {
     await refreshEditedState()
     guard isEdited else { return }
     do { try await save() } catch DocumentFileError.changedOnDisk { scheduleDiskCheck() } catch {
-      notice = Notice(text: "“\(title)” couldn’t be saved automatically. \(error.localizedDescription)")
+      notice = Notice(text: String(localized: "“\(title)” couldn’t be saved automatically. \(error.localizedDescription)"))
     }
   }
 
@@ -463,7 +468,7 @@ struct Notice: Equatable {
       if self.url == url, !FileManager.default.fileExists(atPath: url.path) {
         isMissing = true
         isPreview = false
-        notice = Notice(text: "“\(title)” was deleted or moved. Save to keep this version.")
+        notice = Notice(text: String(localized: "“\(title)” was deleted or moved. Save to keep this version."))
       }
       return
     }
@@ -492,7 +497,7 @@ struct Notice: Equatable {
   private func offerChoice(_ document: LoadedDocument) {
     guard conflict != document.fingerprint else { return }
     conflict = document.fingerprint
-    notice = Notice(text: "Another app changed this file, and you have unsaved changes.", action: .resolveConflict)
+    notice = Notice(text: String(localized: "Another app changed this file, and you have unsaved changes."), action: .resolveConflict)
   }
 
   /// The next save replaces the version on disk.
@@ -540,20 +545,71 @@ extension DocumentModel: EditorBridgeDelegate {
       _ = try? await load(latestMarkdown, at: url, state: nil)
       followSourceMode()
       await refreshEditedState()
-      notice = Notice(text: "The editor restarted after a problem. Check your last few words.")
+      notice = Notice(text: String(localized: "The editor restarted after a problem. Check your last few words."))
     }
   }
 
   func editorOpen(link: String) { onOpenLink(link) }
-  func editorDidChange(headings: [Heading]) { self.headings = headings }
+  func editorDidChange(headings: [Heading]) {
+    if !collapsedHeadings.isEmpty { collapsedHeadings = collapsedHeadings(in: headings) }
+    self.headings = headings
+  }
   func editorDidChange(activeHeading: String?) { self.activeHeading = activeHeading }
   func editorDidChange(search: SearchState) { self.search = search }
 
+  func editorViewer(isOpen: Bool) { isViewing = isOpen }
+  func editorInform(_ notice: Notice) { inform(notice) }
+
   func editorStore(image: String) async throws -> String {
     try await ImageStore.store(image, in: ImageStore.Place(document: url, roots: folderRoots())) { reason in
-      inform(Notice(text: "The picture couldn’t be uploaded, so it was copied to a folder. \(reason)"))
+      inform(Notice(text: String(localized: "The picture couldn’t be uploaded, so it was copied to a folder. \(reason)")))
     }
   }
+}
+
+extension DocumentModel {
+  struct OutlineRow: Identifiable {
+    var heading: Heading
+    var hasChildren: Bool
+    var id: String { heading.id }
+  }
+
+  /// The headings that the outline shows.
+  var outline: [OutlineRow] {
+    var rows: [OutlineRow] = []
+    /// Everything deeper than this is hidden.
+    var limit = Int.max
+    for (index, heading) in headings.enumerated() {
+      if heading.level > limit { continue }
+      let hasChildren = headings[safe: index + 1].map { $0.level > heading.level } ?? false
+      limit = hasChildren && collapsedHeadings.contains(heading.id) ? heading.level : .max
+      rows.append(OutlineRow(heading: heading, hasChildren: hasChildren))
+    }
+    return rows
+  }
+
+  /// The active heading, or the visible one that contains it.
+  var activeOutlineRow: String? {
+    guard let active = headings.firstIndex(where: { $0.id == activeHeading }) else { return nil }
+    let visible = Set(outline.map(\.id))
+    return headings[...active].last { visible.contains($0.id) }?.id
+  }
+
+  /// The engine gives a heading a new ID when it draws the document again, so those are recognized by
+  /// their level and text.
+  private func collapsedHeadings(in new: [Heading]) -> Set<String> {
+    func grouped(_ headings: [Heading]) -> [String: [String]] {
+      Dictionary(grouping: headings) { "\($0.level) \($0.text)" }.mapValues { $0.map(\.id) }
+    }
+    let ids = Set(new.map(\.id)), old = grouped(headings)
+    var result = collapsedHeadings.intersection(ids)
+    for (name, newIDs) in grouped(new) {
+      for (oldID, newID) in zip(old[name] ?? [], newIDs) where !ids.contains(oldID) && collapsedHeadings.contains(oldID) { result.insert(newID) }
+    }
+    return result
+  }
+
+  func setOutlineExpanded(_ isExpanded: Bool) { collapsedHeadings = isExpanded ? [] : Set(headings.map(\.id)) }
 }
 
 extension String {

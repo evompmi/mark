@@ -81,13 +81,13 @@ private struct ShortcutField: View {
 
   var body: some View {
     Button { isRecording.toggle() } label: {
-      Text(isRecording ? "Type a shortcut" : shortcut?.displayed ?? "None")
+      Text(isRecording ? String(localized: "Type a shortcut") : shortcut?.displayed ?? String(localized: "None"))
         .foregroundStyle(isRecording || shortcut == nil ? .secondary : .primary)
         .frame(width: 120)
     }
     .help(isRecording ? "Press Delete for no shortcut, or Escape to cancel." : "Click to change the shortcut")
     .accessibilityLabel("Shortcut for \(title)")
-    .accessibilityValue(isRecording ? "Recording" : shortcut?.displayed ?? "None")
+    .accessibilityValue(isRecording ? String(localized: "Recording") : shortcut?.displayed ?? String(localized: "None"))
     .onChange(of: isRecording) { isRecording ? startListening() : stopListening() }
     .onDisappear {
       stopListening()

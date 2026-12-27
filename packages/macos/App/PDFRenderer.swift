@@ -25,8 +25,8 @@ final class PDFRenderer: NSObject {
 
     var errorDescription: String? {
       switch self {
-      case .printing: "The pages couldn’t be created."
-      case .noRoom: "The margins leave no room for the text."
+      case .printing: String(localized: "The pages couldn’t be created.")
+      case .noRoom: String(localized: "The margins leave no room for the text.")
       }
     }
   }

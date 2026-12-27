@@ -48,9 +48,9 @@ public enum DocumentFileError: LocalizedError, Equatable {
   public var errorDescription: String? {
     switch self {
     case .encodingLoss(let encoding, let characters):
-      "Some characters (\(characters.joined(separator: " "))) can’t be saved as \(encoding). Save as UTF-8 to keep them."
-    case .changedOnDisk: "The file was changed by another app since you opened it."
-    case .notARegularFile: "This isn’t a file that can be edited."
+      String(localized: "Some characters (\(characters.joined(separator: " "))) can’t be saved as \(encoding). Save as UTF-8 to keep them.")
+    case .changedOnDisk: String(localized: "The file was changed by another app since you opened it.")
+    case .notARegularFile: String(localized: "This isn’t a file that can be edited.")
     }
   }
 }

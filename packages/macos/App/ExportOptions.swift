@@ -13,9 +13,9 @@ struct ExportOptions: Codable, Equatable {
 
       var name: String {
         switch self {
-        case .none: "None"
-        case .single: "Centered text"
-        case .threeParts: "Left, center and right"
+        case .none: String(localized: "None")
+        case .single: String(localized: "Centered text")
+        case .threeParts: String(localized: "Left, center and right")
         }
       }
     }
@@ -38,6 +38,16 @@ struct ExportOptions: Codable, Equatable {
     case letter = "Letter"
     case tabloid = "Tabloid"
     case custom = "Custom"
+
+    var name: String {
+      switch self {
+      case .legal: String(localized: "Legal")
+      case .letter: String(localized: "Letter")
+      case .tabloid: String(localized: "Tabloid")
+      case .custom: String(localized: "Custom")
+      default: rawValue
+      }
+    }
 
     fileprivate var size: (width: Double, height: Double)? {
       switch self {

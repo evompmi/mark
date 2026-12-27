@@ -171,7 +171,7 @@ public struct Ripgrep: Sendable {
         // 1 means that nothing was found.
         if process.terminationReason == .exit, process.terminationStatus > 1 {
           let message = String(decoding: messages.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-          continuation.finish(throwing: SearchError(message: message.isEmpty ? "The search failed." : message))
+          continuation.finish(throwing: SearchError(message: message.isEmpty ? String(localized: "The search failed.") : message))
         } else {
           continuation.finish()
         }

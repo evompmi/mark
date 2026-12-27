@@ -19,8 +19,8 @@ struct Command: Identifiable {
 
 /// Finds a command by name and runs it.
 @Observable final class CommandPalette: PaletteModel {
-  private(set) var prompt = "Type a command"
-  let emptyTitle = "No Matching Commands"
+  private(set) var prompt = String(localized: "Type a command")
+  let emptyTitle = String(localized: "No Matching Commands")
   let isLoading = false
   var selection = 0
   var text = "" { didSet { update() } }
@@ -108,10 +108,10 @@ extension Command {
 
   private static func choices(for controller: WorkspaceWindowController) -> [Command] {
     let preferences = Preferences.shared
-    func setting(_ id: String, _ title: String, _ key: String, _ options: [(title: String, value: AnyHashable)]) -> Command {
+    func setting(_ id: String, _ title: String.LocalizationValue, _ key: String, _ options: [(title: String, value: AnyHashable)]) -> Command {
       let current = preferences[key] as? AnyHashable
       return Command(
-        id: id, title: title, menu: "Settings",
+        id: id, title: String(localized: title), menu: String(localized: "Settings"),
         action: .choose(
           options.map { option in
             Command(id: "\(id).\(option.value)", title: option.title, isOn: option.value == current, action: .run { preferences[key] = option.value.base })
@@ -124,28 +124,28 @@ extension Command {
         "window.change-theme", "Change Theme", followsSystem ? isDark ? "darkModeTheme" : "lightModeTheme" : "theme",
         Theme.all.filter { !followsSystem || $0.isDark == isDark }.map { ($0.title, $0.id) }),
       setting("file.zoom", "Zoom", "zoom", stride(from: 0.5, through: 2, by: 0.125).map { (value: Double) in (value.formatted(.percent.precision(.fractionLength(0...1))), value) }),
-      setting("view.text-direction", "Text Direction", "textDirection", [("Left to Right", "ltr"), ("Right to Left", "rtl")]),
+      setting("view.text-direction", "Text Direction", "textDirection", [(String(localized: "Left to Right"), "ltr"), (String(localized: "Right to Left"), "rtl")]),
     ]
     guard let tab = controller.workspace.current, !tab.isReadOnly else { return commands }
 
     func format<Value: Equatable>(
-      _ id: String, _ title: String, _ path: WritableKeyPath<DocumentFormat, Value>, _ options: [(title: String, value: Value)]
+      _ id: String, _ title: String.LocalizationValue, _ path: WritableKeyPath<DocumentFormat, Value>, _ options: [(title: String, value: Value)]
     ) -> Command {
       Command(
-        id: id, title: title, menu: "Document",
+        id: id, title: String(localized: title), menu: String(localized: "Document"),
         action: .choose(
           options.map { option in
-            Command(id: "\(id).\(option.title)", title: option.title, isOn: tab.format[keyPath: path] == option.value, action: .run { tab.format[keyPath: path] = option.value })
+            Command(id: "\(id).\(option.value)", title: option.title, isOn: tab.format[keyPath: path] == option.value, action: .run { tab.format[keyPath: path] = option.value })
           }))
     }
     commands += [
       format(
         "file.change-encoding", "Change Encoding", \.encoding,
         TextEncoding.displayNames.sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }.map { ($0.value, TextEncoding($0.key)) }),
-      format("file.line-ending", "Change Line Ending", \.lineEnding, [("LF (macOS and Linux)", .lf), ("CRLF (Windows)", .crlf)]),
+      format("file.line-ending", "Change Line Ending", \.lineEnding, [(String(localized: "LF (macOS and Linux)"), .lf), (String(localized: "CRLF (Windows)"), .crlf)]),
       format(
         "file.trailing-newline", "Empty Lines at the End", \.trailingNewline,
-        [("Remove", .trimAll), ("Keep One", .ensureSingle), ("Don’t Change", .untouched)]),
+        [(String(localized: "Remove"), .trimAll), (String(localized: "Keep One"), .ensureSingle), (String(localized: "Don’t Change"), .untouched)]),
     ]
     return commands
   }

@@ -7,7 +7,7 @@ final class SettingsWindow {
   static func show() {
     if window == nil {
       let new = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-      new.title = "Settings"
+      new.title = String(localized: "Settings")
       new.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
       new.setContentSize(NSSize(width: 780, height: 600))
       new.isReleasedWhenClosed = false
@@ -25,7 +25,7 @@ struct SettingsView: View {
 
   var body: some View {
     NavigationSplitView {
-      List(SettingsPage.allCases, selection: $page) { page in Label(page.rawValue, systemImage: page.symbol).tag(page) }
+      List(SettingsPage.allCases, selection: $page) { page in Label(page.title, systemImage: page.symbol).tag(page) }
         .navigationSplitViewColumnWidth(215)
         .searchable(text: $query, placement: .sidebar, prompt: "Search")
     } detail: {
@@ -45,7 +45,7 @@ struct SettingsView: View {
           }
         }
         .formStyle(.grouped)
-        .navigationTitle(query.isEmpty ? (page ?? .general).rawValue : "Results")
+        .navigationTitle(query.isEmpty ? (page ?? .general).title : String(localized: "Results"))
       }
     }
     .frame(minWidth: 640, minHeight: 400)
@@ -57,10 +57,10 @@ struct SettingsView: View {
     return SettingsPage.allCases.flatMap { page in
       page.sections.compactMap { section in
         let found = section.settings.filter { setting in
-          let text = [page.rawValue, section.title, setting.title, setting.note ?? "", setting.id].joined(separator: " ")
+          let text = [page.title, section.title, setting.title, setting.note ?? "", setting.id].joined(separator: " ")
           return words.allSatisfy { text.localizedStandardContains($0) }
         }
-        return found.isEmpty ? nil : SettingsSection(title: "\(page.rawValue): \(section.title)", settings: found)
+        return found.isEmpty ? nil : SettingsSection(name: "\(page.title): \(section.title)", settings: found)
       }
     }
   }
@@ -107,7 +107,7 @@ private struct SettingRow: View {
     case .folder:
       LabeledContent {
         HStack {
-          Text(preferences.string(setting.id).isEmpty ? "None" : preferences.string(setting.id)).lineLimit(1).truncationMode(.middle)
+          Text(preferences.string(setting.id).isEmpty ? String(localized: "None") : preferences.string(setting.id)).lineLimit(1).truncationMode(.middle)
           Button("Choose…") { choose(isFolder: true) }
         }
       } label: { label }

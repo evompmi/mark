@@ -21,7 +21,7 @@ import Observation
     let own: [String: Any] = [
       "cjkEmphasis": true, "showHiddenFiles": false, "tocPosition": "right",
       // MarkText keeps these in another file. Without a folder, `ImageStore.defaultFolder` is used.
-      "imageFolderPath": "", "currentUploader": "picgo", "cliScript": "",
+      "imageFolderPath": "", "language": "", "currentUploader": "picgo", "cliScript": "",
     ]
     return shared.merging(own) { $1 }
   }()
@@ -33,7 +33,10 @@ import Observation
       return UserDefaults.standard.object(forKey: key)
     }
     set {
-      if temporaryValues != nil { temporaryValues?[key] = newValue } else { UserDefaults.standard.set(newValue, forKey: key) }
+      if temporaryValues != nil { temporaryValues?[key] = newValue } else {
+        UserDefaults.standard.set(newValue, forKey: key)
+        if key == AppLanguage.setting { AppLanguage.choose(newValue as? String) }
+      }
       version += 1
       onChange()
     }

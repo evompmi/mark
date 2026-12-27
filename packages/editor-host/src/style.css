@@ -74,3 +74,68 @@ body {
 .source-match.current {
   background: var(--selection-color);
 }
+
+/* Above Muya's floating tools, which use 10000. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+  background: rgb(0 0 0 / 80%);
+  outline: none;
+}
+
+.viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: grab;
+}
+
+/* The size has to stay the natural one, because the zoom starts from it. */
+.viewer-stage > * {
+  flex: none;
+  max-width: none;
+  user-select: none;
+}
+
+.viewer-diagram {
+  margin: 0;
+  padding: 16px;
+  border-radius: 4px;
+  background: var(--editorBgColor);
+}
+
+.viewer-toolbar {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgb(40 40 40 / 90%);
+  transform: translateX(-50%);
+}
+
+.viewer-toolbar button {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #efefef;
+  font: 13px -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-toolbar button:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
+.viewer-toolbar button:focus-visible {
+  outline: 2px solid #efefef;
+}

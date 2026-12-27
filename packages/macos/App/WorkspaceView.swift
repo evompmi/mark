@@ -120,7 +120,7 @@ private struct TabItem: View {
     .onTapGesture(count: 2) { tab.isPreview = false }
     .simultaneousGesture(TapGesture().onEnded { actions.select(tab) })
     .onHover { isHovered = $0 }
-    .help(tab.url?.path ?? "Not saved yet")
+    .help(tab.url?.path ?? String(localized: "Not saved yet"))
     .contextMenu { TabMenu(tab: tab, actions: actions) }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
@@ -141,7 +141,7 @@ struct TabCloseButton: View {
       .imageScale(.small)
       .opacity(isVisible || tab.isEdited ? 1 : 0)
       .onHover { isHovered = $0 }
-      .help(tab.isEdited ? "Unsaved changes" : "Close Tab")
+      .help(tab.isEdited ? String(localized: "Unsaved changes") : String(localized: "Close Tab"))
   }
 }
 
@@ -180,7 +180,7 @@ private struct FindBar: View {
   private var status: String {
     if find.text.isEmpty { return "" }
     let search = document.search
-    return search.count == 0 ? "No results" : "\((search.index ?? -1) + 1) of \(search.count)"
+    return search.count == 0 ? String(localized: "No results") : String(localized: "\((search.index ?? -1) + 1) of \(search.count)")
   }
 
   var body: some View {
@@ -277,7 +277,7 @@ private struct StatusBar: View {
 
   var body: some View {
     HStack(spacing: 16) {
-      Text("^[\(document.words) word](inflect: true)")
+      Text("\(document.words) words")
       Spacer()
       if document.isReadOnly {
         Button("Reading Mode", systemImage: "lock.fill") { document.setReadOnly(false) }

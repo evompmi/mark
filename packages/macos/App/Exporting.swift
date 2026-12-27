@@ -33,7 +33,7 @@ extension WorkspaceWindowController {
       guard let file = await chooseExportFile(for: tab, kind == .pdf ? .pdf : .html) else { return }
       try await export(tab, kind, options, to: file)
     } catch {
-      _ = await ask("“\(tab.title)” couldn’t be \(kind == .print ? "printed" : "exported").", error.localizedDescription, ["OK"])
+      _ = await ask(kind == .print ? "“\(tab.title)” couldn’t be printed." : "“\(tab.title)” couldn’t be exported.", error.localizedDescription, ["OK"])
     }
   }
 
@@ -51,7 +51,7 @@ extension WorkspaceWindowController {
   func checkExportFile(_ file: URL) throws {
     let path = file.canonicalPath
     guard !AppDelegate.shared.windows.flatMap(\.workspace.tabs).contains(where: { $0.url?.canonicalPath == path }) else {
-      throw ExportError(errorDescription: "“\(file.lastPathComponent)” is open as a document. Choose another name.")
+      throw ExportError(errorDescription: String(localized: "“\(file.lastPathComponent)” is open as a document. Choose another name."))
     }
   }
 
@@ -60,7 +60,7 @@ extension WorkspaceWindowController {
     let html = try await tab.exportedHTML(kind, options)
     let data = kind == .pdf ? try await PDFRenderer.render(html, title: tab.exportName, layout: options.layout()) : Data(html.utf8)
     try data.write(to: file, options: .atomic)
-    tab.inform(Notice(text: "Exported “\(file.lastPathComponent)”.", action: .reveal(file)))
+    tab.inform(Notice(text: String(localized: "Exported “\(file.lastPathComponent)”."), action: .reveal(file)))
   }
 
   // MARK: Printing
@@ -91,7 +91,7 @@ extension WorkspaceWindowController {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = Pandoc.importedExtensions.compactMap { UTType(filenameExtension: $0) }
     panel.allowsMultipleSelection = true
-    panel.prompt = "Import"
+    panel.prompt = String(localized: "Import")
     Task { if await panel.beginSheetModal(for: window) == .OK { importFiles(panel.urls) } }
   }
 
@@ -132,11 +132,11 @@ extension WorkspaceWindowController {
     let warnings = try await pandoc.convert(
       tab.latestMarkdown, to: format, at: file, title: tab.exportName, language: Locale.current.language.minimalIdentifier,
       from: tab.url?.deletingLastPathComponent(), syntax: EditorOptions.pandocSyntax)
-    var text = "Exported “\(file.lastPathComponent)”."
-    if format.linksPictures { text += " It links to its pictures, so share those too." }
+    var text = String(localized: "Exported “\(file.lastPathComponent)”.")
+    if format.linksPictures { text += " " + String(localized: "It links to its pictures, so share those too.") }
     if !warnings.isEmpty {
       text += "\n" + warnings.prefix(5).joined(separator: "\n")
-      if warnings.count > 5 { text += "\nand \(warnings.count - 5) more warnings" }
+      if warnings.count > 5 { text += "\n" + String(localized: "…and \(warnings.count - 5) more") }
     }
     tab.inform(Notice(text: text, action: .reveal(file)))
   }
@@ -144,7 +144,7 @@ extension WorkspaceWindowController {
   private func findPandoc() async -> Pandoc? {
     if let pandoc = await Pandoc.find() { return pandoc }
     let answer = await ask(
-      "Pandoc isn’t installed.", "This needs Pandoc, a free program that converts documents. With Homebrew, install it with “brew install pandoc”.",
+      "Pandoc isn’t installed.", String(localized: "This needs Pandoc, a free program that converts documents. With Homebrew, install it with “brew install pandoc”."),
       ["Open Website", "Cancel"])
     if answer == 0 { NSWorkspace.shared.open(URL(string: "https://pandoc.org/installing.html")!) }
     return nil
@@ -156,7 +156,7 @@ extension DocumentModel {
   var exportName: String {
     let name = url?.deletingPathExtension().lastPathComponent ?? headings.first?.text ?? ""
     let safe = name.replacing(/[\/\\:*?"<>|\n]/, with: "-").trimmingCharacters(in: .whitespaces)
-    return safe.isEmpty ? "Untitled" : safe
+    return safe.isEmpty ? String(localized: "Untitled") : safe
   }
 
   func exportedHTML(_ kind: ExportKind, _ options: ExportOptions) async throws -> String {

@@ -7,9 +7,9 @@ public enum FileOperationError: LocalizedError, Equatable {
 
   public var errorDescription: String? {
     switch self {
-    case .invalidName: "A name can’t be empty, start with a dot, or contain “/”."
-    case .alreadyExists(let name): "“\(name)” already exists in this folder."
-    case .intoItself: "A folder can’t be moved into itself."
+    case .invalidName: String(localized: "A name can’t be empty, start with a dot, or contain “/”.")
+    case .alreadyExists(let name): String(localized: "“\(name)” already exists in this folder.")
+    case .intoItself: String(localized: "A folder can’t be moved into itself.")
     }
   }
 }

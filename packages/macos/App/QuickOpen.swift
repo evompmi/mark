@@ -14,8 +14,8 @@ import Observation
   private(set) var items: [Item] = []
   private(set) var isLoading = false
   var selection = 0
-  let prompt = "Open a file by name"
-  var emptyTitle: String { text.isEmpty ? "No Recent Files" : "No Results" }
+  let prompt = String(localized: "Open a file by name")
+  var emptyTitle: String { text.isEmpty ? String(localized: "No Recent Files") : String(localized: "No Results") }
   private let recent: [URL]
   private let open: (URL) -> Void
   private var files: [URL] = []

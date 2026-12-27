@@ -56,7 +56,7 @@ final class FolderOutlineController: NSObject {
     outline.action = #selector(didClick)
     outline.doubleAction = #selector(didDoubleClick)
     outline.controller = self
-    outline.setAccessibilityLabel("Folders")
+    outline.setAccessibilityLabel(String(localized: "Folders"))
     outline.registerForDraggedTypes([.fileURL])
     outline.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
     outline.setDraggingSourceOperationMask(.copy, forLocal: false)
@@ -229,8 +229,8 @@ final class FolderOutlineController: NSObject {
 extension FolderOutlineController: NSMenuDelegate {
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
-    func add(_ title: String, _ action: Selector, enabled: Bool = true) {
-      let item = menu.addItem(withTitle: title, action: enabled ? action : nil, keyEquivalent: "")
+    func add(_ title: String.LocalizationValue, _ action: Selector, enabled: Bool = true) {
+      let item = menu.addItem(withTitle: String(localized: title), action: enabled ? action : nil, keyEquivalent: "")
       item.target = self
     }
     guard outline.clickedRow >= 0, let node = targetNode else { return add("Add Folder…", #selector(addFolder)) }
@@ -272,7 +272,7 @@ extension FolderOutlineController: NSOutlineViewDataSource, NSOutlineViewDelegat
     cell.textField?.stringValue = node.name
     cell.textField?.isEditable = false
     cell.toolTip = node.url.path
-    cell.imageView?.image = NSImage(systemSymbolName: node.isFolder ? "folder" : "doc.text", accessibilityDescription: node.isFolder ? "Folder" : "File")
+    cell.imageView?.image = NSImage(systemSymbolName: node.isFolder ? "folder" : "doc.text", accessibilityDescription: node.isFolder ? String(localized: "Folder") : String(localized: "File"))
     return cell
   }
 

@@ -52,7 +52,7 @@ struct ExportSheet: View {
     Section("Page") {
       // The print dialog has these.
       if kind == .pdf {
-        Picker("Size", selection: $options.paper) { ForEach(ExportOptions.Paper.allCases, id: \.self) { Text($0.rawValue) } }
+        Picker("Size", selection: $options.paper) { ForEach(ExportOptions.Paper.allCases, id: \.self) { Text($0.name) } }
         if options.paper == .custom {
           NumberField(title: "Width", unit: "mm", value: $options.customWidth, range: 100...2000)
           NumberField(title: "Height", unit: "mm", value: $options.customHeight, range: 100...2000)
@@ -125,7 +125,7 @@ private struct StripFields: View {
 }
 
 private struct NumberField: View {
-  let title: String
+  let title: LocalizedStringKey
   let unit: String
   @Binding var value: Double
   let range: ClosedRange<Double>

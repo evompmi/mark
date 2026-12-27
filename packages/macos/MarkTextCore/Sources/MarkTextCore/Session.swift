@@ -143,7 +143,7 @@ public enum SessionError: LocalizedError {
 
   public var errorDescription: String? {
     switch self {
-    case .unreadable(let copy): "Your windows and unsaved changes couldn’t be restored. The file was kept at \(copy.path)."
+    case .unreadable(let copy): String(localized: "Your windows and unsaved changes couldn’t be restored. The file was kept at \(copy.path).")
     }
   }
 }

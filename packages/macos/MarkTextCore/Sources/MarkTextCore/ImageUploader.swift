@@ -3,27 +3,27 @@ import Foundation
 /// Uploads pictures with a program of the user's choice, and returns their new address.
 public enum ImageUploader {
   public static func upload(_ image: URL, script: URL) async throws -> String {
-    guard CommandLineTool.isExecutable(script) else { throw ToolError(message: "“\(script.path)” isn’t an executable script.") }
+    guard CommandLineTool.isExecutable(script) else { throw ToolError(message: String(localized: "“\(script.path)” isn’t an executable script.")) }
     let result = try await CommandLineTool.run(script, [image.path])
     let address = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard result.status == 0 else { throw ToolError(message: message(from: result, name: "The script")) }
-    guard !address.isEmpty else { throw ToolError(message: "The script didn’t print an address.") }
+    guard result.status == 0 else { throw ToolError(message: message(from: result, name: String(localized: "The script"))) }
+    guard !address.isEmpty else { throw ToolError(message: String(localized: "The script didn’t print an address.")) }
     return address
   }
 
   public static func uploadWithPicGo(_ image: URL) async throws -> String {
-    guard let program = await CommandLineTool.find("picgo") else { throw ToolError(message: "PicGo-Core isn’t installed.") }
+    guard let program = await CommandLineTool.find("picgo") else { throw ToolError(message: String(localized: "PicGo-Core isn’t installed.")) }
     let result = try await CommandLineTool.run(program, ["u", image.path])
     guard result.status == 0 else { throw ToolError(message: message(from: result, name: "PicGo")) }
     guard let address = address(inPicGo: result.output + "\n" + result.errors) else {
-      throw ToolError(message: "PicGo didn’t return an address. \(result.output.suffix(300))")
+      throw ToolError(message: String(localized: "PicGo didn’t return an address. \(String(result.output.suffix(300)))"))
     }
     return address
   }
 
   private static func message(from result: CommandLineTool.Output, name: String) -> String {
     let text = result.errors.trimmingCharacters(in: .whitespacesAndNewlines)
-    return "\(name) stopped with error \(result.status). \(text.suffix(300))"
+    return String(localized: "\(name) stopped with error \(result.status). \(String(text.suffix(300)))")
   }
 
   /// PicGo's versions and plugins report the address in different ways.

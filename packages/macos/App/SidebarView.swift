@@ -192,6 +192,28 @@ struct SearchToggles: View {
   }
 }
 
+/// Hides or shows the headings below one.
+private struct OutlineArrow: View {
+  let document: DocumentModel
+  let row: DocumentModel.OutlineRow
+
+  var body: some View {
+    let isCollapsed = document.collapsedHeadings.contains(row.id)
+    Button(isCollapsed ? "Expand" : "Collapse", systemImage: "chevron.right") {
+      document.collapsedHeadings.formSymmetricDifference([row.id])
+    }
+    .labelStyle(.iconOnly)
+    .buttonStyle(.plain)
+    .font(.caption2)
+    .foregroundStyle(.secondary)
+    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+    .frame(width: 14)
+    .opacity(row.hasChildren ? 1 : 0)
+    .disabled(!row.hasChildren)
+    .accessibilityHidden(!row.hasChildren)
+  }
+}
+
 /// The document's headings.
 struct OutlineView: View {
   let workspace: Workspace
@@ -199,28 +221,33 @@ struct OutlineView: View {
   var body: some View {
     if let document = workspace.current, !document.headings.isEmpty {
       let top = document.headings.map(\.level).min() ?? 1
+      let active = document.activeOutlineRow
       ScrollViewReader { proxy in
         ScrollView {
           VStack(alignment: .leading, spacing: 0) {
-            ForEach(document.headings) { heading in
-              let isActive = heading.id == document.activeHeading
+            ForEach(document.outline) { row in
+              let heading = row.heading
+              let isActive = heading.id == active
+              HStack(alignment: .firstTextBaseline, spacing: 2) {
+              OutlineArrow(document: document, row: row)
               Button { document.bridge?.reveal(heading: heading.id) } label: {
-                Text(heading.text.isEmpty ? "Untitled" : heading.text)
+                Text(heading.text.isEmpty ? String(localized: "Untitled") : heading.text)
                   .lineLimit(Preferences.shared.bool("wordWrapInToc") ? nil : 1)
                   .fontWeight(isActive ? .semibold : .regular)
                   .foregroundStyle(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                  .padding(.leading, CGFloat(heading.level - top) * 14)
                   .padding(.vertical, 4)
                   .frame(maxWidth: .infinity, alignment: .leading)
                   .contentShape(.rect)
               }
               .buttonStyle(.plain)
+              }
+              .padding(.leading, CGFloat(heading.level - top) * 14)
               .id(heading.id)
             }
           }
           .padding(12)
         }
-        .onChange(of: document.activeHeading) { _, id in if let id { proxy.scrollTo(id) } }
+        .onChange(of: active) { _, id in if let id { proxy.scrollTo(id) } }
       }
     } else {
       ContentUnavailableView("No Headings", systemImage: "list.bullet.indent", description: Text("Headings in the document appear here."))

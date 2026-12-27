@@ -44,8 +44,8 @@ enum EditorError: LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .notResponding: "The editor isn’t responding."
-    case .unexpectedDocument: "The editor returned a different document."
+    case .notResponding: String(localized: "The editor isn’t responding.")
+    case .unexpectedDocument: String(localized: "The editor returned a different document.")
     }
   }
 }
@@ -60,6 +60,8 @@ enum EditorError: LocalizedError {
   func editorDidChange(search: SearchState)
   /// Returns what the document should refer to.
   func editorStore(image: String) async throws -> String
+  func editorViewer(isOpen: Bool)
+  func editorInform(_ notice: Notice)
 }
 
 /// Runs Muya in a web view. This is the only type that talks to JavaScript.
@@ -211,6 +213,9 @@ final class EditorBridge: NSObject {
     return html
   }
 
+  /// Inserts a picture at the caret.
+  func pasteImage(_ file: URL) { send("window.host.pasteImage(value)", file.path) }
+
   func reloadImages() { send("window.host.reloadImages()") }
   func undo() { send("window.host.undo()") }
   func redo() { send("window.host.redo()") }
@@ -299,6 +304,12 @@ extension EditorBridge: WKScriptMessageHandlerWithReply {
       return (matches.map { ["file": $0.name, "isDirectory": $0.isDirectory] as [String: Any] }, nil)
     case "fetchLinkHTML":
       return (await LinkFetcher.html(at: text("url")), nil)
+    case "viewerChanged":
+      delegate?.editorViewer(isOpen: arguments["isOpen"] as? Bool ?? false)
+    case "viewerFailed":
+      delegate?.editorInform(Notice(text: String(localized: "The picture couldn’t be copied or saved. \(text("message"))")))
+    case "copyImage", "copyImageFrom", "saveImage", "fetchImage":
+      do { return (try await handleImage(name, arguments), nil) } catch { return (nil, error.localizedDescription) }
     case "openLink":
       delegate?.editorOpen(link: text("href"))
     default:
@@ -308,14 +319,30 @@ extension EditorBridge: WKScriptMessageHandlerWithReply {
   }
 }
 
+extension EditorBridge {
+  private func handleImage(_ request: String, _ arguments: [String: Any]) async throws -> Any? {
+    func text(_ key: String) -> String { arguments[key] as? String ?? "" }
+    let data = Data(base64Encoded: text("data")) ?? Data()
+    switch request {
+    case "copyImage": try ViewerImages.copy(data)
+    case "copyImageFrom": try ViewerImages.copy(try await ViewerImages.data(at: text("url")))
+    case "fetchImage": return try await ViewerImages.data(at: text("url")).base64EncodedString()
+    default:
+      guard let file = try await ViewerImages.save(data, named: text("name"), over: webView.window) else { return nil }
+      delegate?.editorInform(Notice(text: String(localized: "Exported “\(file.lastPathComponent)”."), action: .reveal(file)))
+    }
+    return nil
+  }
+}
+
 extension SearchState {
   fileprivate init(_ reply: Any?) {
     let reply = reply as? [String: Any] ?? [:]
     index = (reply["index"] as? Int).flatMap { $0 < 0 ? nil : $0 }
     count = reply["count"] as? Int ?? 0
     error = switch reply["error"] as? String {
-    case "invalid": "This isn’t a valid regular expression."
-    case "matchesNothing": "This regular expression matches empty text."
+    case "invalid": String(localized: "This isn’t a valid regular expression.")
+    case "matchesNothing": String(localized: "This regular expression matches empty text.")
     default: nil
     }
   }
