@@ -30,7 +30,7 @@ MarkText is a WYSIWYG markdown editor built on Electron + Vue 3. It supports Com
 
 ## Directory Structure
 
-This is a pnpm workspace. Three packages live under `packages/`, and the
+This is a pnpm workspace. The packages live under `packages/`, and the
 root holds only shared tooling and CI-facing scripts.
 
 ```
@@ -108,9 +108,11 @@ root holds only shared tooling and CI-facing scripts.
       examples/             muya-examples — vite vanilla-TS dev demo
                             (listed in pnpm-workspace.yaml).
       e2e/                  muya-e2e — Playwright suite. CI runs Chromium
-                            only via muya-e2e.yml; Firefox + WebKit are
-                            available locally with exclusions documented
-                            in e2e/README.md and playwright.config.ts.
+                            on Linux and WebKit on macOS via muya-e2e.yml;
+                            Firefox is available locally with exclusions
+                            documented in e2e/README.md.
+    macos/                  Native macOS app (Swift). See packages/macos/README.md.
+    editor-host/            Web page that runs Muya inside the native app.
     website/                marktext-website (Next.js 15 + React 19).
                             Own lint/typecheck scripts and website-deploy CI;
                             OpenNext + Cloudflare Workers hosting.

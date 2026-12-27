@@ -1,0 +1,19 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--editorBgColor, #fff);
+}
+
+#scroller {
+  height: 100%;
+  overflow: auto;
+  overflow-anchor: none;
+  cursor: default;
+  color: var(--editorColor);
+}
+
+#scroller .mu-container {
+  padding-top: 20px;
+  padding-bottom: 60vh;
+}

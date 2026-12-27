@@ -1,0 +1,24 @@
+# MarkText Native
+
+The native macOS version of MarkText: a Swift app with the Muya editor in a `WKWebView`. Needs macOS 27 and Xcode 27.
+
+```sh
+./build.sh          # builds the editor page and the app into build/
+./test.sh           # core tests, then app tests (windows open in the background)
+```
+
+After the first `build.sh`, the Xcode project also builds and runs on its own. Run `build.sh` again after changing `packages/muya` or `packages/editor-host`.
+
+| Folder | Contents |
+| --- | --- |
+| `MarkTextCore/` | Reading and writing files: encodings, line endings, safe saves. No interface code. |
+| `App/` | Windows, menus and the bridge to the editor |
+| `AppTests/` | Tests that drive the real editor in a real window |
+| `../editor-host/` | The web page that runs Muya; `src/bridge.ts` lists every message to Swift |
+
+Rules to keep:
+
+- `DocumentModel` saves the original text when nothing was edited, because Muya normalizes Markdown.
+- Ask the editor for a snapshot before saving or closing. It waits for keys that are still on their way.
+- `Fixtures/marktext-files.json` was produced by MarkText's own load and save code. Don't edit it by hand.
+- The code page tables come from iconv-lite through `Tools/generate-code-pages.js`. Apple's converters give different bytes for some East Asian encodings.
