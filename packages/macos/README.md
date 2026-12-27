@@ -4,6 +4,7 @@ The native macOS version of MarkText: a Swift app with the Muya editor in a `WKW
 
 ```sh
 ./build.sh          # builds the editor page and the app into build/
+./install.sh        # builds the app and installs or updates it in /Applications
 ./test.sh           # core tests, then app tests (windows open in the background)
 ```
 

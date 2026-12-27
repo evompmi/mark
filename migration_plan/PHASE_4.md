@@ -7,7 +7,7 @@ Too large to try in one go, so it is split into parts.
 | 4a | Settings, themes, focus and typewriter modes, zoom | Done, 27 December 2026 |
 | 4b | Source code mode, command palette, custom shortcuts | Done, 27 December 2026 |
 | 4c | HTML and PDF export, printing, Pandoc, copying and uploading images | Done, 27 December 2026 |
-| 4d | Languages, command line, always on top, screenshots, image and diagram viewer, remaining items | Built, waiting for a try-out |
+| 4d | Languages, command line, always on top, screenshots, image and diagram viewer, remaining items | Done, 27 December 2026 |
 
 ## 4a
 

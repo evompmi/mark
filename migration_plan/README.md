@@ -6,7 +6,7 @@ Analysis of commit `b3541871` (`develop`, 0.25.0-dev), 27 December 2026.
 - Target macOS 27 only.
 - Every MarkText feature that applies to macOS is in scope. [FEATURE_MAP.md](FEATURE_MAP.md) is the parity checklist.
 - No Windows or Linux version, upstream proposal, Developer ID, notarization or Sparkle.
-- Phase 5 becomes: import settings, sign locally, install on this Mac.
+- Phase 5 becomes: sign locally, install on this Mac ([PHASE_5.md](PHASE_5.md)). There are no old settings to import.
 - Phase 6 is dropped. The Electron code stays only as a reference until the new app replaces it.
 
 The text below is the original analysis.
