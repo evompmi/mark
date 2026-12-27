@@ -50,6 +50,20 @@ extension AppTests {
     #expect(!tab.isEdited)
   }
 
+  @Test func theSessionHasTheLastKeysOfAHiddenTab() async throws {
+    _ = try await open("word\n", name: "a.md")
+    let tab = model
+    _ = try await open("other\n", name: "b.md")
+    controller.select(tab)
+    try await type("x")
+    press("y")
+    controller.select(workspace.tabs[1])
+    for _ in 0..<2 {
+      let saved = await controller.saved(discarding: [])
+      #expect(saved.tabs[0].draft?.markdown == "xyword\n" && saved.tabs[1].draft == nil)
+    }
+  }
+
   @Test func wakingKeepsTheScrollPosition() async throws {
     _ = try await open(long)
     let tab = model

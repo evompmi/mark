@@ -34,10 +34,40 @@ import Testing
     #expect(try names(FolderSort(key: .modified, descending: true)) == ["b.md", "a.md", "c.md"])
   }
 
+  @Test func sortsFilesWithTheSameDateByName() throws {
+    for name in ["b10.md", "b2.md", "a.md"] {
+      let url = try folder.write("x", to: name)
+      try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: url.path)
+    }
+    #expect(try names(FolderSort(key: .modified)) == ["a.md", "b2.md", "b10.md"])
+  }
+
   @Test func linkedFoldersCanBeOpened() throws {
     let real = try makeFolder("real")
-    try FileManager.default.createSymbolicLink(at: folder.url.appendingPathComponent("link"), withDestinationURL: real)
+    _ = try folder.write("x", to: "real/a.md")
+    let link = folder.url.appendingPathComponent("link")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
     #expect(try FolderListing.entries(in: folder.url).map(\.isFolder) == [true, true])
+    #expect(try FolderListing.entries(in: link).map(\.url.path) == [link.path + "/a.md"])
+  }
+
+  @Test func keepsTheSpellingOfPathsAndNames() throws {
+    // The system's own name for this folder starts with /private.
+    #expect(folder.url.path.hasPrefix("/var/"))
+    let names = ["100% #1?.md", "e\u{301}.md", "\u{fc}.md"]
+    for name in names { _ = try folder.write("x", to: name) }
+    let entries = try FolderListing.entries(in: folder.url)
+    #expect(Set(entries.map { Array($0.name.utf8) }) == Set(try folder.contents().map { Array($0.utf8) }))
+    #expect(entries.allSatisfy { $0.url.path.utf8.elementsEqual((folder.url.path + "/" + $0.name).utf8) })
+    #expect(try entries.allSatisfy { try String(contentsOf: $0.url, encoding: .utf8) == "x" })
+  }
+
+  @Test func leavesOutExcludedFiles() throws {
+    _ = try makeFolder("drafts")
+    for name in ["a.md", "b.md"] { _ = try folder.write("x", to: name) }
+    var rules = FolderRules()
+    rules.exclusions = ["b.*", "**/drafts"]
+    #expect(try FolderListing.entries(in: folder.url, rules: rules).map(\.name) == ["a.md"])
   }
 
   @Test func knowsWhatIsInsideAFolder() throws {

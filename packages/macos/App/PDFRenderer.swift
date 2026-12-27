@@ -72,10 +72,10 @@ final class PDFRenderer: NSObject {
       loading = $0
       webView.loadHTMLString(html, baseURL: nil)
       // The text is there by then. Only pictures from a slow server can take longer.
-      Task {
+      Task { [weak self] in
         try? await Task.sleep(for: Self.loadingLimit)
-        loading?.resume()
-        loading = nil
+        self?.loading?.resume()
+        self?.loading = nil
       }
     }
     let reply = try await run(Self.prepare) as? [String: Any] ?? [:]

@@ -4,7 +4,7 @@ import SwiftUI
 struct SidebarView: View {
   @Bindable var workspace: Workspace
   let folderOutline: FolderOutlineController
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -32,7 +32,7 @@ struct SidebarView: View {
 private struct FilesPane: View {
   let workspace: Workspace
   let folderOutline: FolderOutlineController
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
   @AppStorage("showsOpenFiles") private var showsOpenFiles = true
 
   var body: some View {
@@ -56,12 +56,12 @@ private struct FilesPane: View {
         } description: {
           Text("Add a folder to see its Markdown files here.")
         } actions: {
-          Button("Add Folder…") { actions.addFolder(nil) }
+          Button("Add Folder…") { actions?.addFolder(nil) }
         }
       } else {
         FolderOutline(controller: folderOutline, currentFile: workspace.current?.url)
         HStack {
-          Button("Add Folder", systemImage: "plus") { actions.addFolder(nil) }
+          Button("Add Folder", systemImage: "plus") { actions?.addFolder(nil) }
             .labelStyle(.iconOnly).buttonStyle(.borderless).help("Add Folder")
           Spacer()
         }
@@ -75,20 +75,20 @@ private struct OpenFileRow: View {
   static let height: CGFloat = 24
   let tab: DocumentModel
   let isCurrent: Bool
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
   @State private var isHovered = false
 
   var body: some View {
     HStack(spacing: 6) {
       Text(tab.title).italic(tab.isPreview).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 0)
-      TabCloseButton(tab: tab, isVisible: isHovered, close: { actions.close([tab]) })
+      TabCloseButton(tab: tab, isVisible: isHovered, close: { actions?.close([tab]) })
     }
     .padding(.horizontal, 6)
     .frame(height: Self.height)
     .background(isCurrent ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 5))
     .contentShape(.rect)
-    .onTapGesture { actions.select(tab) }
+    .onTapGesture { actions?.select(tab) }
     .onHover { isHovered = $0 }
     .contextMenu { TabMenu(tab: tab, actions: actions) }
     .accessibilityElement(children: .combine)
@@ -99,7 +99,7 @@ private struct OpenFileRow: View {
 struct SearchPane: View {
   @Bindable var search: FolderSearch
   let hasFolders: Bool
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
   @FocusState private var isFocused: Bool
 
   var body: some View {
@@ -130,11 +130,11 @@ struct SearchPane: View {
 
 private struct FileResult: View {
   let file: FileMatches
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
   @State private var isExpanded: Bool
   @State private var limit = 10
 
-  init(file: FileMatches, actions: any WorkspaceActions) {
+  init(file: FileMatches, actions: (any WorkspaceActions)?) {
     self.file = file
     self.actions = actions
     _isExpanded = State(initialValue: file.matches.count <= 20)
@@ -143,7 +143,7 @@ private struct FileResult: View {
   var body: some View {
     DisclosureGroup(isExpanded: $isExpanded) {
       ForEach(file.matches.prefix(limit), id: \.self) { match in
-        Button { actions.openFile(file.url, showing: match) } label: {
+        Button { actions?.openFile(file.url, showing: match) } label: {
           Text(preview(of: match)).font(.callout).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)

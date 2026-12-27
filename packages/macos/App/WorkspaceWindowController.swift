@@ -113,7 +113,8 @@ final class WorkspaceWindowController: NSWindowController {
   func saved(discarding discarded: Set<UUID>) async -> SavedWindow {
     var saved = SavedWindow(frame: window?.frame ?? .zero)
     for tab in workspace.tabs {
-      if let tab = await tab.saved(discardingChanges: discarded.contains(tab.id)) { saved.tabs.append(tab) }
+      let isHidden = tab !== workspace.current
+      if let tab = await tab.saved(discardingChanges: discarded.contains(tab.id), isHidden: isHidden) { saved.tabs.append(tab) }
     }
     saved.currentTab = workspace.current?.id
     saved.folders = workspace.folders.roots.map(\.url)
@@ -334,7 +335,7 @@ extension WorkspaceWindowController: WorkspaceActions {
     Task {
       var discarded: [UUID: Int] = [:]
       guard await confirmClosing(tabs, discarded: &discarded) else { return }
-      tabs.forEach(workspace.close)
+      workspace.close(tabs)
       focusEditor()
     }
   }

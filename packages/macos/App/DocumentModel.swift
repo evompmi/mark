@@ -65,6 +65,10 @@ struct Notice: Equatable {
   }
   @ObservationIgnored private var fingerprint: DiskFingerprint?
   @ObservationIgnored private(set) var changeCount = 0
+  /// Changes when the text may have changed: by a reported change, or a key that is still on its way.
+  private var revision: [Int] { [changeCount, bridge?.webView.keysSent ?? 0] }
+  /// The `revision` that `latestMarkdown` belongs to.
+  @ObservationIgnored private var refreshedRevision: [Int]?
   @ObservationIgnored private var lastSave: Task<Void, any Error>?
   @ObservationIgnored private var refresh: Task<Void, Never>?
   @ObservationIgnored private var refreshDeadline: ContinuousClock.Instant?
@@ -267,8 +271,9 @@ struct Notice: Equatable {
   }
 
   /// The document as the last session needs it.
-  func saved(discardingChanges: Bool) async -> SavedTab? {
-    if !discardingChanges { await refreshEditedState() }
+  /// - Parameter isHidden: Nobody can type in it, so its text is only read again if it may have changed.
+  func saved(discardingChanges: Bool, isHidden: Bool = false) async -> SavedTab? {
+    if !discardingChanges, !isHidden || refreshedRevision != revision { await refreshEditedState() }
     var tab = SavedTab(id: id, url: url)
     tab.isPreview = isPreview
     tab.isReadOnly = isReadOnly
@@ -389,10 +394,14 @@ struct Notice: Equatable {
   /// clean again.
   func refreshEditedState() async {
     let changesBefore = changeCount
+    let revisionBefore = revision
     guard isAwake, let snapshot = try? await bridge?.snapshot(id: id) else { return }
     latestMarkdown = snapshot.markdown
     words = snapshot.words
-    if changeCount == changesBefore { hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown) }
+    if changeCount == changesBefore {
+      hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown)
+      refreshedRevision = revisionBefore
+    }
     if hasTextChanges { isPreview = false }
   }
 
@@ -614,7 +623,10 @@ extension DocumentModel {
 
 extension String {
   /// `==` treats differently composed characters as equal, which would hide a real change.
-  func hasSameBytes(as other: String) -> Bool { utf8.elementsEqual(other.utf8) }
+  func hasSameBytes(as other: String) -> Bool {
+    var (a, b) = (self, other)
+    return a.withUTF8 { a in b.withUTF8 { b in a.count == b.count && (a.isEmpty || memcmp(a.baseAddress!, b.baseAddress!, a.count) == 0) } }
+  }
 }
 
 extension LineEnding {

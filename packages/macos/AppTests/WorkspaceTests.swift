@@ -148,6 +148,55 @@ extension AppTests {
     try await waitUntil("the document and its web view are released") { released.tab == nil && released.view == nil }
   }
 
+  private func openAndCloseWindow(showing file: URL, folder: URL?) async throws -> () -> WorkspaceWindowController? {
+    let window = autoreleasepool { AppDelegate.shared.makeWindow() }
+    autoreleasepool { window.window!.orderBack(nil) }
+    try await window.open(file)
+    if let folder { window.addFolder(folder) }
+    try await Task.sleep(for: .milliseconds(300))
+    autoreleasepool { window.window!.close() }
+    return { [weak window] in window }
+  }
+
+  /// The controller alone, because the test runner keeps the window object itself until the test ends.
+  @Test(arguments: [false, true]) func closedWindowsAreReleased(withFolder: Bool) async throws {
+    let url = try file("a.md", "x\n")
+    let released = try await openAndCloseWindow(showing: url, folder: withFolder ? folder : nil)
+    try await waitUntil("the window's controller is released") { released() == nil }
+  }
+
+  /// A window whose tabs sleep, except the one named `current`.
+  private func restoreWindow(_ names: [String], current: String) async throws -> WorkspaceWindowController {
+    var saved = SavedWindow(frame: .zero)
+    saved.tabs = try names.map { SavedTab(id: UUID(), url: try file($0, "x\n")) }
+    saved.currentTab = saved.tabs[names.firstIndex(of: current)!].id
+    let window = AppDelegate.shared.makeWindow()
+    window.window?.orderBack(nil)
+    window.restore(saved)
+    try await window.workspace.current!.waitUntilAwake()
+    return window
+  }
+
+  @Test func closingManyTabsWakesNoneOfThem() async throws {
+    let window = try await restoreWindow(["a.md", "b.md", "c.md", "d.md"], current: "b.md")
+    defer { window.window?.close() }
+    let tabs = window.workspace.tabs
+    window.close(tabs)
+    try await waitUntil("all close") { window.workspace.tabs.isEmpty }
+    #expect(window.workspace.current == nil)
+    #expect(tabs.filter { $0.bridge != nil }.map(\.title) == ["b.md"])
+  }
+
+  @Test func closingSomeTabsSelectsOneThatStays() async throws {
+    let window = try await restoreWindow(["a.md", "b.md", "c.md", "d.md"], current: "b.md")
+    defer { window.window?.close() }
+    let tabs = window.workspace.tabs
+    window.close([tabs[1], tabs[2]])
+    try await waitUntil("two close") { window.workspace.tabs.count == 2 }
+    #expect(window.workspace.current?.title == "d.md")
+    #expect(tabs[2].bridge == nil)
+  }
+
   // MARK: Changes by other apps
 
   @Test func showsChangesMadeByAnotherApp() async throws {
@@ -217,6 +266,16 @@ extension AppTests {
     try await waitUntil("the current file is selected") {
       outline.selectedRow >= 0 && (outline.item(atRow: outline.selectedRow) as? FolderNode)?.name == "inner.md"
     }
+  }
+
+  @Test func theSidebarFollowsChangesInOpenedFolders() async throws {
+    _ = try file("sub/deep/inner.md", "x\n")
+    _ = try file("node_modules/a.md", "x\n")
+    controller.addFolder(folder)
+    controller.folderOutline.reveal(folder.appendingPathComponent("sub/deep/inner.md"))
+    _ = try file("node_modules/b.md", "x\n")
+    _ = try file("sub/deep/é.md", "x\n")
+    try await waitUntil("the new file appears") { rows == [folder.lastPathComponent, "sub", "deep", "inner.md", "é.md"] }
   }
 
   @Test func renamingAFolderKeepsItsDocumentsOpen() async throws {
@@ -343,8 +402,21 @@ extension AppTests {
 
   @Test func ranksFileNames() {
     let urls = ["/n/deep/readme.md", "/n/notes.md", "/n/my notes.md", "/notes/x.md", "/n/nxoxtxexs.md"].map { URL(fileURLWithPath: $0) }
-    #expect(QuickOpenModel.rank(urls, for: "notes").map(\.lastPathComponent) == ["notes.md", "my notes.md", "x.md", "nxoxtxexs.md"])
-    #expect(QuickOpenModel.rank(urls, for: "r*me").map(\.lastPathComponent) == ["readme.md"])
+    func names(_ text: String) -> [String] { QuickOpenModel.rank(urls.map(QuickOpenModel.Candidate.init), for: text).map(\.lastPathComponent) }
+    #expect(names("notes") == ["notes.md", "my notes.md", "x.md", "nxoxtxexs.md"])
+    #expect(names("NOTES.MD") == ["notes.md", "my notes.md", "nxoxtxexs.md"])
+    #expect(names("zzz").isEmpty)
+    #expect(names("r*me") == ["readme.md"])
+    // The parts have to follow each other.
+    #expect(names("me*r").isEmpty && names("my*notes*notes").isEmpty)
+    #expect(names("notes*x.md").isEmpty && names("/notes*x.md") == ["x.md"])
+    #expect(names("*").count == urls.count)
+  }
+
+  @Test func findsNamesWithAccentsHoweverTheyAreComposed() {
+    let files = ["/n/e\u{301}te\u{301}.md", "/n/\u{e9}t\u{e9}.md"].map { QuickOpenModel.Candidate(URL(fileURLWithPath: $0)) }
+    for text in ["\u{c9}t\u{e9}", "e\u{301}te\u{301}", "\u{e9}*\u{e9}"] { #expect(QuickOpenModel.rank(files, for: text).count == 2) }
+    #expect(QuickOpenModel.rank(files, for: "ete").isEmpty)
   }
 
   @Test func quickOpenListsFilesInFolders() async throws {

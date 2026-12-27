@@ -9,11 +9,11 @@ public enum MarkdownFile {
 
 public struct FolderEntry: Hashable, Sendable {
   public var url: URL
+  /// Kept, because taking it from the URL for every comparison makes sorting slow.
+  public var name: String
   public var isFolder: Bool
   public var created: Date
   public var modified: Date
-
-  public var name: String { url.lastPathComponent }
 }
 
 public struct FolderSort: Equatable, Sendable {
@@ -29,15 +29,15 @@ public struct FolderSort: Equatable, Sendable {
 
   func isOrdered(_ a: FolderEntry, _ b: FolderEntry) -> Bool {
     if a.isFolder != b.isFolder { return a.isFolder }
-    let byName = a.name.localizedStandardCompare(b.name)
+    func byName() -> ComparisonResult { a.name.localizedStandardCompare(b.name) }
     // Only files follow the chosen order.
-    if a.isFolder { return byName == .orderedAscending }
+    if a.isFolder { return byName() == .orderedAscending }
     let order: ComparisonResult = switch key {
     case .created: a.created.compare(b.created)
     case .modified: a.modified.compare(b.modified)
-    case .title: byName
+    case .title: byName()
     }
-    if order == .orderedSame { return byName == .orderedAscending }
+    if order == .orderedSame { return byName() == .orderedAscending }
     return order == (descending ? .orderedDescending : .orderedAscending)
   }
 }
@@ -56,19 +56,22 @@ public enum FolderListing {
   /// Subfolders and Markdown files directly inside `folder`. `node_modules`, app archives and the
   /// Finder's own files are always left out.
   public nonisolated static func entries(in folder: URL, rules: FolderRules = FolderRules()) throws -> [FolderEntry] {
-    let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .creationDateKey, .contentModificationDateKey]
+    let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .creationDateKey, .contentModificationDateKey]
     let exclusions = rules.exclusions.map(GlobPattern.init)
-    // Listing by path keeps the folder's own spelling; the URL variant can return /private/var for /var.
-    return try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { name in
+    // Asking for the properties together with the names is much faster than file by file.
+    let items = try FileManager.default.contentsOfDirectory(at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: Array(keys))
+    return items.compactMap { item in
+      let name = item.lastPathComponent
       guard rules.showsHidden || !name.hasPrefix("."), name != ".git", name != ".DS_Store", !name.hasPrefix("node_modules"), !name.hasSuffix(".asar") else { return nil }
-      let url = folder.appendingPathComponent(name)
-      guard !exclusions.contains(where: { $0.matches(url.path) }) else { return nil }
-      guard var values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
-      if values.isSymbolicLink == true, let target = try? url.resolvingSymlinksInPath().resourceValues(forKeys: Set(keys)) { values = target }
+      // Built from `folder` to keep its spelling: the listing can return /private/var for /var.
+      func url(_ hint: URL.DirectoryHint) -> URL { folder.appending(path: name, directoryHint: hint) }
+      guard !exclusions.contains(where: { $0.matches(url(.notDirectory).path) }) else { return nil }
+      guard var values = try? item.resourceValues(forKeys: keys) else { return nil }
+      if values.isSymbolicLink == true, let target = try? item.resolvingSymlinksInPath().resourceValues(forKeys: keys) { values = target }
       let isFolder = values.isDirectory == true && values.isPackage != true
-      guard isFolder || (values.isDirectory != true && MarkdownFile.matches(url)) else { return nil }
+      guard isFolder || (values.isDirectory != true && MarkdownFile.matches(item)) else { return nil }
       return FolderEntry(
-        url: url, isFolder: isFolder, created: values.creationDate ?? .distantPast, modified: values.contentModificationDate ?? .distantPast)
+        url: url(isFolder ? .isDirectory : .notDirectory), name: name, isFolder: isFolder, created: values.creationDate ?? .distantPast, modified: values.contentModificationDate ?? .distantPast)
     }
     .sorted(by: rules.sort.isOrdered)
   }

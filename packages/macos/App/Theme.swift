@@ -10,14 +10,16 @@ struct Theme: Identifiable, Equatable {
   let accent: NSColor
   let sidebar: NSColor
 
-  static let all: [Theme] = [
+  private static let names = [
     "light", "ayu-light", "catppuccin-latte", "everforest-light", "graphite", "gruvbox-light", "rose-pine-dawn", "solarized-light",
     "tokyo-night-light", "ulysses", "dark", "ayu-dark", "ayu-mirage", "catppuccin-mocha", "cyberdream", "dracula", "everforest-dark",
     "gruvbox-dark", "horizon-dark", "kanagawa", "material-dark", "monokai-pro", "nightfox", "nord", "one-dark", "oxocarbon-dark",
     "palenight", "rose-pine", "rose-pine-moon", "solarized-dark", "synthwave-84", "tokyo-night", "tokyo-night-storm",
-  ].map { Theme($0) }
+  ]
+  /// Reads every style sheet, so only for lists of themes.
+  static let all = names.map { Theme($0) }
 
-  static func named(_ id: String) -> Theme { all.first { $0.id == id } ?? all[0] }
+  static func named(_ id: String) -> Theme { Theme(names.contains(id) ? id : names[0]) }
 
   /// The theme chosen for the system's present appearance, or for both.
   static var chosen: Theme {

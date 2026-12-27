@@ -74,15 +74,27 @@ final class FolderNode {
 
   private func filesDidChange(_ paths: [String], in root: FolderNode) {
     let base = root.url.canonicalPath
+    let prefix = base == "/" ? base : base + "/"
+    /// `nil` for folders that the tree leaves out or hasn't read. Nothing in them needs a search, even
+    /// if thousands of files change there.
+    var folders: [String: FolderNode?] = [:]
+    func node(at path: String) -> FolderNode? {
+      if path == base { return root }
+      guard path.hasPrefix(prefix) else { return nil }
+      let parent = (path as NSString).deletingLastPathComponent
+      let folder: FolderNode?
+      if let known = folders[parent] { folder = known } else {
+        folder = node(at: parent)
+        folders[parent] = .some(folder)
+      }
+      guard let children = folder?.children else { return nil }
+      let name = (path as NSString).lastPathComponent
+      return children.first { $0.name.compare(name, options: .literal) == .orderedSame }
+    }
     var changed: [ObjectIdentifier: FolderNode] = [:]
     for path in Set(paths.flatMap { [$0, ($0 as NSString).deletingLastPathComponent] }) {
-      guard path == base || path.hasPrefix(base + "/") else { continue }
-      var node: FolderNode? = root
-      for name in path.dropFirst(base.count).split(separator: "/") {
-        node = node?.children?.first { $0.name.compare(String(name), options: .literal) == .orderedSame }
-      }
       // A folder that hasn't been read yet will be up to date when it is.
-      if let node, node.children != nil { changed[ObjectIdentifier(node)] = node }
+      if let node = node(at: path), node.children != nil { changed[ObjectIdentifier(node)] = node }
     }
     for node in changed.values where read(node) { onChange(node) }
   }

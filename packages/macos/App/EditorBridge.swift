@@ -73,10 +73,20 @@ final class EditorBridge: NSObject {
 
   /// Starting a web process takes a moment, so the next document's editor is started ahead of time.
   private static var spare: EditorBridge?
+  private static var isFirst = true
 
   static func make() -> EditorBridge {
     let bridge = spare ?? EditorBridge()
-    spare = EditorBridge()
+    if isFirst {
+      isFirst = false
+      // At launch, a second page would delay the first document.
+      Task {
+        try? await Task.sleep(for: .seconds(1))
+        if spare == nil { spare = EditorBridge() }
+      }
+    } else {
+      spare = EditorBridge()
+    }
     return bridge
   }
 
@@ -119,7 +129,7 @@ final class EditorBridge: NSObject {
   func state(id: UUID) async throws -> (EditorSnapshot, EditorState) {
     await waitForTypedKeys()
     let reply = try await call("return window.host.state()")
-    guard let values = reply as? [String: Any], let view = values["view"] as? String, let full = values["state"] as? String
+    guard let values = reply as? [String: Any], let view = values["view"] as? String, let full = text(values["state"])
     else { throw EditorError.notResponding }
     return (try snapshot(from: reply, id: id), EditorState(view: view, full: full))
   }
@@ -190,7 +200,7 @@ final class EditorBridge: NSObject {
 
   private func change(from reply: Any?, id: UUID) throws -> (before: String, after: EditorSnapshot) {
     let reply = reply as? [String: Any]
-    guard let before = reply?["before"] as? String else { throw EditorError.notResponding }
+    guard let before = text(reply?["before"]) else { throw EditorError.notResponding }
     return (before, try snapshot(from: reply?["after"], id: id))
   }
 
@@ -235,8 +245,15 @@ final class EditorBridge: NSObject {
     return try await webView.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .page)
   }
 
+  /// WebKit's strings stay in its own format, which makes every later comparison and save slow.
+  private func text(_ value: Any?) -> String? {
+    guard var text = value as? String else { return nil }
+    text.makeContiguousUTF8()
+    return text
+  }
+
   private func snapshot(from reply: Any?, id: UUID) throws -> EditorSnapshot {
-    guard let reply = reply as? [String: Any], let markdown = reply["markdown"] as? String else { throw EditorError.notResponding }
+    guard let reply = reply as? [String: Any], let markdown = text(reply["markdown"]) else { throw EditorError.notResponding }
     guard reply["id"] as? String == id.uuidString else { throw EditorError.unexpectedDocument }
     return EditorSnapshot(markdown: markdown, words: reply["words"] as? Int ?? 0)
   }

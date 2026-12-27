@@ -39,6 +39,7 @@ Rules to keep:
 - Run other programs through `CommandLineTool`. Apps don't get the `PATH` from the user's shell.
 - Texts of the interface need `String(localized:)` or a parameter of type `String.LocalizationValue`. Don't put a condition between two of them inside an array: the compiler hangs while it collects the texts (Xcode 27).
 - Tests run in English, which the shared scheme sets.
+- Run the app tests with the display on. While it is off, AppKit animations never finish and take every background thread, so folder search and Quick Open tests fail. Running one suite at a time still works.
 - The `mark` command passes its request on as a small file that the app opens (`App/CommandLineInterface.swift`).
 - Don't change the bundle ID, `local.marktext.native`. The settings, the session and the pictures of documents are stored under it.
 - The app is signed locally, and each build differently. After an update macOS may ask again for the Screen Recording permission.

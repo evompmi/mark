@@ -1,7 +1,8 @@
 import MarkTextCore
 import SwiftUI
 
-/// What the interface asks the window to do with documents.
+/// What the interface asks the window to do with documents. Views hold it weakly: the window keeps its
+/// views, so a strong reference back would keep every closed window and its editors alive.
 @MainActor protocol WorkspaceActions: FolderActions {
   func select(_ tab: DocumentModel)
   func close(_ tabs: [DocumentModel])
@@ -18,7 +19,7 @@ import SwiftUI
 struct WorkspaceView: View {
   let workspace: Workspace
   let editor: EditorContainer
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -41,7 +42,7 @@ struct WorkspaceView: View {
           ContentUnavailableView {
             Label("No Open Files", systemImage: "doc.text")
           } actions: {
-            Button("New File") { actions.newTab() }
+            Button("New File") { actions?.newTab() }
           }
         }
       }
@@ -64,7 +65,7 @@ private struct EditorSurface: NSViewRepresentable {
 
 private struct TabStrip: View {
   let workspace: Workspace
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
   /// Left and right edge of each tab.
   @State private var positions: [UUID: ClosedRange<CGFloat>] = [:]
 
@@ -93,7 +94,7 @@ private struct TabStrip: View {
         .scrollIndicators(.never)
         .onChange(of: workspace.current?.id) { _, id in if let id { withAnimation { proxy.scrollTo(id) } } }
       }
-      Button("New Tab", systemImage: "plus") { actions.newTab() }
+      Button("New Tab", systemImage: "plus") { actions?.newTab() }
         .labelStyle(.iconOnly).buttonStyle(.borderless).help("New Tab").padding(.horizontal, 8)
     }
     .fixedSize(horizontal: false, vertical: true)
@@ -103,13 +104,13 @@ private struct TabStrip: View {
 private struct TabItem: View {
   let tab: DocumentModel
   let isCurrent: Bool
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
   @State private var isHovered = false
 
   var body: some View {
     HStack(spacing: 6) {
       Text(tab.title).italic(tab.isPreview).lineLimit(1).truncationMode(.middle).frame(maxWidth: 200)
-      TabCloseButton(tab: tab, isVisible: isHovered || isCurrent, close: { actions.close([tab]) })
+      TabCloseButton(tab: tab, isVisible: isHovered || isCurrent, close: { actions?.close([tab]) })
     }
     .font(.callout)
     .padding(.leading, 10)
@@ -118,7 +119,7 @@ private struct TabItem: View {
     .background(isCurrent ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
     .contentShape(.rect)
     .onTapGesture(count: 2) { tab.isPreview = false }
-    .simultaneousGesture(TapGesture().onEnded { actions.select(tab) })
+    .simultaneousGesture(TapGesture().onEnded { actions?.select(tab) })
     .onHover { isHovered = $0 }
     .help(tab.url?.path ?? String(localized: "Not saved yet"))
     .contextMenu { TabMenu(tab: tab, actions: actions) }
@@ -147,24 +148,28 @@ struct TabCloseButton: View {
 
 struct TabMenu: View {
   let tab: DocumentModel
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
 
   var body: some View {
-    Button("Close") { actions.close([tab]) }
-    Button("Close Others") { actions.close(actions.allTabs.filter { $0 !== tab }) }
-    Button("Close Saved") { actions.close(actions.allTabs.filter { !$0.isEdited }) }
-    Button("Close All") { actions.close(actions.allTabs) }
+    Button("Close") { actions?.close([tab]) }
+    Button("Close Others") { closeAll { $0 !== tab } }
+    Button("Close Saved") { closeAll { !$0.isEdited } }
+    Button("Close All") { closeAll { _ in true } }
     Divider()
     Group {
-      Button("Rename…") { actions.rename(tab) }
+      Button("Rename…") { actions?.rename(tab) }
       Button("Copy Path") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(tab.url?.path ?? "", forType: .string)
       }
       Button("Show in Finder") { if let url = tab.url { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
-      Button("Show in Sidebar") { actions.revealInSidebar(tab) }
+      Button("Show in Sidebar") { actions?.revealInSidebar(tab) }
     }
     .disabled(tab.url == nil)
+  }
+
+  private func closeAll(_ isIncluded: (DocumentModel) -> Bool) {
+    if let actions { actions.close(actions.allTabs.filter(isIncluded)) }
   }
 }
 
@@ -242,7 +247,7 @@ private struct FindBar: View {
 private struct NoticeBar: View {
   let notice: Notice
   let document: DocumentModel
-  let actions: any WorkspaceActions
+  weak let actions: (any WorkspaceActions)?
 
   var body: some View {
     HStack {
@@ -250,9 +255,9 @@ private struct NoticeBar: View {
       Spacer()
       if notice.action == .resolveConflict {
         Group {
-          Button("Use Version on Disk") { actions.revert(document) }.help("Undo brings your changes back.")
+          Button("Use Version on Disk") { actions?.revert(document) }.help("Undo brings your changes back.")
           Button("Keep Mine", action: document.keepOwnVersion).help("Saving replaces the version on disk.")
-          Button("Save Mine As…") { actions.saveCopy(document) }
+          Button("Save Mine As…") { actions?.saveCopy(document) }
         }
         .controlSize(.small)
       }

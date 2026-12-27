@@ -16,23 +16,29 @@ import Observation
   var selection = 0
   let prompt = String(localized: "Open a file by name")
   var emptyTitle: String { text.isEmpty ? String(localized: "No Recent Files") : String(localized: "No Results") }
-  private let recent: [URL]
+  private let recent: [Candidate]
   private let open: (URL) -> Void
-  private var files: [URL] = []
+  private var files: [Candidate] = []
 
   static let resultLimit = 50
 
   init(recent: [URL], folders: [URL], open: @escaping (URL) -> Void = { _ in }) {
     self.open = open
     var seen: Set<String> = []
-    self.recent = recent.filter { seen.insert($0.path).inserted }
+    self.recent = recent.filter { seen.insert($0.path).inserted }.map(Candidate.init)
     update()
     guard !folders.isEmpty else { return }
     isLoading = true
     Task {
-      var found: [URL] = []
+      var found: [Candidate] = []
+      // Two folders can contain the same file.
+      var paths: Set<String> = []
       for folder in folders {
-        do { for try await url in Ripgrep.bundled.files(in: folder, scope: EditorOptions.searchScope) { found.append(url) } } catch {}
+        do {
+          for try await url in Ripgrep.bundled.files(in: folder, scope: EditorOptions.searchScope) {
+            if paths.insert(url.path).inserted { found.append(Candidate(url)) }
+          }
+        } catch {}
       }
       files = found
       isLoading = false
@@ -56,31 +62,71 @@ import Observation
   private func update() {
     selection = 0
     guard !text.isEmpty else {
-      items = recent.map { Item(url: $0, isRecent: true) }
+      items = recent.map { Item(url: $0.url, isRecent: true) }
       return
     }
     let ranked = Self.rank(recent, for: text).map { Item(url: $0, isRecent: true) }
-    var seen = Set(ranked.map(\.id))
-    items = Array((ranked + Self.rank(files, for: text).map { Item(url: $0, isRecent: false) }.filter { seen.insert($0.id).inserted }).prefix(Self.resultLimit))
+    let known = Set(ranked.map(\.id))
+    let others = Self.rank(files, for: text).lazy.map { Item(url: $0, isRecent: false) }.filter { !known.contains($0.id) }
+    items = Array((ranked + others.prefix(Self.resultLimit)).prefix(Self.resultLimit))
+  }
+
+  /// A file with everything that ranking compares, prepared once instead of for every key.
+  struct Candidate {
+    let url: URL
+    let nameLength: Int
+    fileprivate let name: String
+    fileprivate let path: String
+
+    init(_ url: URL) {
+      self.url = url
+      nameLength = url.lastPathComponent.count
+      name = QuickOpenModel.folded(url.lastPathComponent)
+      path = QuickOpenModel.folded(url.path)
+    }
+  }
+
+  /// Compared byte by byte, so differently composed characters have to be made equal first.
+  private static func folded(_ text: String) -> String {
+    var folded = text.lowercased().precomposedStringWithCanonicalMapping
+    folded.makeContiguousUTF8()
+    return folded
   }
 
   /// Best matches first: names that start with the text, then names that contain it, then paths,
   /// then names with the same letters in order. `*` stands for anything.
-  static func rank(_ urls: [URL], for text: String) -> [URL] {
-    let query = text.lowercased()
-    let pattern = query.contains("*") ? try? Regex(query.split(separator: "*", omittingEmptySubsequences: false).map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: ".*")) : nil
-    func score(_ url: URL) -> Int? {
-      let name = url.lastPathComponent.lowercased()
-      if let pattern { return (query.contains("/") ? url.path.lowercased() : name).firstMatch(of: pattern) == nil ? nil : 1 }
-      if name.hasPrefix(query) { return 0 }
-      if name.contains(query) { return 1 }
-      if url.path.lowercased().contains(query) { return 2 }
-      var rest = query[...]
-      for character in name where character == rest.first { rest.removeFirst() }
+  static func rank(_ files: [Candidate], for text: String) -> [URL] {
+    let query = folded(text)
+    let parts = query.split(separator: "*").map { Array($0.utf8) }
+    let hasWildcard = query.contains("*")
+    let searchesPath = query.contains("/")
+    func score(_ file: Candidate) -> Int? {
+      if hasWildcard { return (searchesPath ? file.path : file.name).contains(inOrder: parts) ? 1 : nil }
+      if file.name.contains(inOrder: parts) { return file.name.utf8.starts(with: query.utf8) ? 0 : 1 }
+      if file.path.contains(inOrder: parts) { return 2 }
+      var rest = query.unicodeScalars[...]
+      for scalar in file.name.unicodeScalars where scalar == rest.first { rest.removeFirst() }
       return rest.isEmpty ? 3 : nil
     }
-    return urls.compactMap { url in score(url).map { (url, $0) } }
-      .sorted { ($0.1, $0.0.lastPathComponent.count) < ($1.1, $1.0.lastPathComponent.count) }
-      .map(\.0)
+    // Sorting plain numbers is much faster than moving the files around.
+    return files.indices.compactMap { index in score(files[index]).map { ($0, files[index].nameLength, index) } }
+      .sorted { $0 < $1 }
+      .map { files[$0.2].url }
+  }
+}
+
+extension String {
+  /// Whether all parts occur, one after the other. Much faster than `contains` and `Regex`, which go
+  /// character by character.
+  fileprivate func contains(inOrder parts: [[UInt8]]) -> Bool {
+    var text = self
+    return text.withUTF8 { bytes in
+      var rest = UnsafeRawBufferPointer(bytes)
+      for part in parts {
+        guard let start = rest.baseAddress, let found = memmem(start, rest.count, part, part.count) else { return false }
+        rest = UnsafeRawBufferPointer(rebasing: rest[(UnsafeRawPointer(found) - start + part.count)...])
+      }
+      return true
+    }
   }
 }

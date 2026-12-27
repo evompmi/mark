@@ -125,6 +125,13 @@ import Observation
     if let next = tabs[safe: index] ?? tabs.last { select(next) }
   }
 
+  /// The current tab goes last. Closing it wakes its neighbour, which has to be one that stays open.
+  func close(_ closing: [DocumentModel]) {
+    let current = current
+    for tab in closing where tab !== current { close(tab) }
+    if let current, closing.contains(where: { $0 === current }) { close(current) }
+  }
+
   func move(_ id: UUID, before target: UUID?) {
     guard id != target, let from = tabs.firstIndex(where: { $0.id == id }) else { return }
     let tab = tabs.remove(at: from)

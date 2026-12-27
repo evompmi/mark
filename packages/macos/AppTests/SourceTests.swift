@@ -237,9 +237,11 @@ extension AppTests {
     #expect(text == "xtext\n", "\(text.debugDescription)")
   }
 
-  @Test func opensALargeFileInReasonableTime() async throws {
+  /// WebKit looks at the caret's old place in the hidden document, which once froze the page for seconds.
+  @Test(arguments: [0, 2]) func opensALargeFileInReasonableTime(secondsOfReading: Int) async throws {
     let text = (1...12_000).map { "Line \($0) with *some* text and a [link](https://example.com).\n" }.joined(separator: "\n")
     _ = try await open(text)
+    try await Task.sleep(for: .seconds(secondsOfReading))
     let start = ContinuousClock.now
     workspace.modes.isSource = true
     try await waitUntil("the source shows", seconds: 10) { self.model.showsSource }
