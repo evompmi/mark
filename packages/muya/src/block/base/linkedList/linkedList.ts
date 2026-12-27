@@ -24,17 +24,7 @@ export class LinkedList<T extends ILinkedNode> {
     }
 
     contains(node: T) {
-        const it = this.iterator();
-        let data = null;
-
-        // eslint-disable-next-line no-cond-assign
-        while ((data = it.next()).done !== true) {
-            const { value } = data;
-            if (value === node)
-                return true;
-        }
-
-        return false;
+        return this.offset(node) !== -1;
     }
 
     insertBefore(node: T, refNode: T | null = null) {
@@ -63,7 +53,14 @@ export class LinkedList<T extends ILinkedNode> {
     }
 
     offset(node: T) {
-        return [...this.iterator()].indexOf(node);
+        let index = 0;
+        for (let current = this.head; current; current = current.next as Nullable<T>) {
+            if (current === node)
+                return index;
+            index++;
+        }
+
+        return -1;
     }
 
     remove(node: T) {
@@ -88,7 +85,11 @@ export class LinkedList<T extends ILinkedNode> {
         if (index < 0 || index >= this.length)
             return null;
 
-        return [...this.iterator()][index];
+        let current = this.head;
+        for (let i = 0; i < index && current; i++)
+            current = current.next as Nullable<T>;
+
+        return current;
     }
 
     forEach(callback: (cur: T, i: number) => void) {
@@ -108,9 +109,7 @@ export class LinkedList<T extends ILinkedNode> {
     }
 
     map<M>(callback: (cur: T, i: number) => M): M[] {
-        return this.reduce((acc: M[], node: T, i: number) => {
-            return [...acc, callback(node, i)];
-        }, []);
+        return [...this.iterator()].map(callback);
     }
 
     reduce<M>(callback: (memo: M, cur: T, i: number) => M, memo: M): M {

@@ -34,6 +34,7 @@ import {
 } from './selection/offsetCursor';
 import { createTextSelectionState } from './selection/state';
 import { SelectionType } from './selection/types';
+import { equalStates } from './state/equalStates';
 import { atxHeadingBody, atxHeadingBodyRange } from './state/headings';
 import { isAnyListState, isAtxHeadingState, isCodeBlockState, isSetextHeadingState, markdownListMarker } from './state/types';
 import { ChangeSource } from './types';
@@ -1131,24 +1132,30 @@ export class Muya {
         if (!scrollPage)
             return false;
 
+        this.editor.transactions.assertStandalone();
+        this.flush();
+        this.hideAllFloatTools();
         const cleanMarkdown = this.getMarkdown();
         const sentinelMarkdown = injectSentinels(cleanMarkdown, indexCursor);
         if (sentinelMarkdown == null)
             return false;
 
-        // The tree has no source-line map; a synchronous sentinel rebuild resolves it
-        // without an intermediate paint. setContent clears history, so preserve it here.
-        const savedHistory = this.getHistory();
+        const { jsonState } = this.editor;
+        const cursor = resolveSentinelCursor(jsonState.markdownToState(sentinelMarkdown));
 
-        this.editor.setContent(sentinelMarkdown);
-        const cursor = resolveSentinelCursor(this.editor.scrollPage!);
-        this.editor.setContent(cleanMarkdown);
-        this.setHistory(savedHistory);
+        // Paths in the parsed Markdown only fit a document that Markdown can express;
+        // for example, it drops empty paragraphs. setContent clears history, so preserve it here.
+        const writtenState = jsonState.markdownToState(cleanMarkdown);
+        if (!equalStates(writtenState, jsonState.rawState)) {
+            const savedHistory = this.getHistory();
+            this.setContent(writtenState);
+            this.setHistory(savedHistory);
+        }
 
-        if (!cursor)
-            return false;
-
-        return this.setSelection(cursor);
+        const restored = cursor !== null && this.setSelection(cursor);
+        if (!restored)
+            this.setSelection(null);
+        return restored;
     }
 
     /**

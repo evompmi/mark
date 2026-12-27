@@ -36,7 +36,7 @@ const EDITING_RULES: TEditingRule[] = [listLoosenessOperations];
  * commits recorded operations verbatim, independent of current preferences.
  */
 export class EditTransactions {
-    private _pending: JSONOp = null;
+    private _queue: JSONOp[] = [];
     private _pendingSource: ChangeSource | undefined;
     private _candidate: readonly TState[] | null = null;
     private _pendingHistory: 'merge' | 'isolated' = 'merge';
@@ -57,13 +57,33 @@ export class EditTransactions {
 
     /** Read-only document for rendering live edits before the scope commits. */
     get candidateState(): readonly TState[] {
-        if (this._pending === null)
+        if (this._candidate)
+            return this._candidate;
+        const pending = this._composePending();
+        if (pending === null)
             return this._state.rawState;
-        return this._candidate ??= this._state.preview(this._pending);
+        this._candidate = this._state.preview(pending);
+        return this._candidate;
     }
 
     get isActive(): boolean {
-        return this._depth > 0 || this._pending !== null;
+        return this._depth > 0 || this._composePending() !== null;
+    }
+
+    /**
+     * Joins neighbours until one operation is left. Composing each edit with all the earlier
+     * ones instead takes quadratic time for a command that edits many blocks.
+     */
+    private _composePending(): JSONOp {
+        while (this._queue.length > 1) {
+            const joined: JSONOp[] = [];
+            for (let i = 0; i < this._queue.length; i += 2) {
+                const [first, second = null] = this._queue.slice(i, i + 2);
+                joined.push(json1.type.compose(first, second));
+            }
+            this._queue = joined;
+        }
+        return this._queue[0] ?? null;
     }
 
     captureSelection() {
@@ -113,7 +133,7 @@ export class EditTransactions {
         if (operation === null)
             return;
         this.captureSelection();
-        this._pending = json1.type.compose(this._pending, deepClone(operation));
+        this._queue.push(deepClone(operation));
         this._candidate = null;
         if (source === ChangeSource.User || this._pendingSource === undefined)
             this._pendingSource = source;
@@ -148,7 +168,7 @@ export class EditTransactions {
     /** Operations inside a scope join it; standalone operations flush earlier edits first. */
     apply(operation: JSONOp, options: ITransactionOptions = {}) {
         if (this._depth > 0 && !options.replay && (options.history ?? 'merge') === 'merge') {
-            const next = this._state.preview(json1.type.compose(this._pending, operation));
+            const next = this._state.preview(json1.type.compose(this._composePending(), operation));
             this.enqueue(operation, options.source);
             this._candidate = next;
             this._applyPending(deepClone(operation), options, next);
@@ -167,18 +187,20 @@ export class EditTransactions {
     flush() {
         if (this._depth > 0)
             return;
-        const operation = this._pending;
         const source = this._pendingSource;
         const history = this._pendingHistory;
         const recordSelection = this._recordSelection;
-        this.cancel();
-        if (operation === null)
-            return;
         let transaction: ICompletedTransaction;
         try {
+            // An operation that doesn't fit the ones before it throws here.
+            const operation = this._composePending();
+            this.cancel();
+            if (operation === null)
+                return;
             transaction = this._complete(operation, { source, history, recordSelection }, true);
         }
         catch (error) {
+            this.cancel();
             this._rollback();
             throw error;
         }
@@ -190,7 +212,7 @@ export class EditTransactions {
         if (this._rafId !== null)
             cancelAnimationFrame(this._rafId);
         this._rafId = null;
-        this._pending = null;
+        this._queue = [];
         this._pendingSource = undefined;
         this._candidate = null;
         this._pendingHistory = 'merge';

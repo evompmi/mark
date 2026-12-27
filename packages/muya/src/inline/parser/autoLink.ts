@@ -1,6 +1,7 @@
 import { matchAt } from './matchAt';
 
-const AUTO_LINK_BOUNDARY = /[* _~(]/;
+/** An extended autolink starts a text or follows one of these. */
+export const AUTO_LINK_BOUNDARY = /[* _~(]/;
 
 // GFM §6.9 (https://github.github.com/gfm/#autolinks-extension-): trim a
 // www/url autolink's extent to drop characters that are not part of the link.

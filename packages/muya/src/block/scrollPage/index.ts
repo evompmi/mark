@@ -1,16 +1,24 @@
 import type { Muya } from '../../muya';
 import type { TState } from '../../state/types';
-import type { Nullable } from '../../types';
+import type { IMuyaOptions, Nullable } from '../../types';
 import type Content from '../base/content';
 import type TreeNode from '../base/treeNode';
 import type { IConstructor, TBlockPath } from '../types';
 import { BLOCK_DOM_PROPERTY } from '../../config';
+import { commonEnds, equalStates } from '../../state/equalStates';
 import { ChangeSource } from '../../types';
 import { isHTMLElement, isMouseEvent } from '../../utils';
 import logger from '../../utils/logger';
 import Parent from '../base/parent';
 
 const debug = logger('scrollpage:');
+
+// Everything outside a block's own state that its DOM depends on.
+interface IRenderInputs {
+    options: IMuyaOptions;
+    assetFolder: string | undefined;
+    references: [string, unknown][];
+}
 
 interface IBlurFocus {
     blur: Nullable<Content>;
@@ -19,6 +27,8 @@ interface IBlurFocus {
 
 export class ScrollPage extends Parent {
     private _blurFocus: IBlurFocus = { blur: null, focus: null };
+    // Null once blocks may have been drawn with differing references.
+    private _renderInputs: IRenderInputs | null = null;
 
     static override blockName = 'scrollpage';
 
@@ -49,6 +59,7 @@ export class ScrollPage extends Parent {
         );
 
         scrollPage.parent!.domNode!.appendChild(scrollPage.domNode!);
+        scrollPage._renderInputs = scrollPage._currentRenderInputs();
 
         return scrollPage;
     }
@@ -93,6 +104,60 @@ export class ScrollPage extends Parent {
                 return ScrollPage.loadBlock(block.name).create(muya, block);
             }),
         );
+        this._renderInputs = this._currentRenderInputs();
+    }
+
+    private _currentRenderInputs(): IRenderInputs {
+        const { options, editor } = this.muya;
+        return {
+            options: { ...options },
+            assetFolder: window.DIRNAME,
+            references: [...editor.inlineEngine.collectReferenceDefinitions()],
+        };
+    }
+
+    /** Call after an incremental edit, which redraws only some of the blocks that use a changed reference. */
+    trackReferences() {
+        if (this._renderInputs && !equalStates([...this.muya.editor.inlineEngine.labels], this._renderInputs.references))
+            this._renderInputs = null;
+    }
+
+    /**
+     * Same result as `updateState`, but keeps the unchanged blocks at the start and end,
+     * with their folds, unless something else they were drawn from has changed.
+     */
+    updateChangedState(state: TState[]) {
+        if (!this._renderInputs || !equalStates(this._renderInputs, this._currentRenderInputs())) {
+            this.updateState(state);
+            return;
+        }
+        const { muya } = this;
+        muya.ui.hideAllFloatTools();
+        const blocks = [...this.children.iterator()] as Parent[];
+        const { head, tail } = commonEnds(blocks.map(block => block.getState()), state);
+        const tailStart = blocks.length - tail;
+        const create = (next: TState) => ScrollPage.loadBlock(next.name).create(muya, next);
+
+        // These show the markers and the active style of the old selection.
+        const selected = this._selectedBlocks();
+        blocks.forEach((block, index) => {
+            if ((index < head || index >= tailStart) && (block.active || selected.has(block))) {
+                const next = index < head ? state[index] : state[state.length - blocks.length + index];
+                blocks[index] = block.replaceWith(create(next), ChangeSource.Api)!;
+            }
+        });
+
+        const following = blocks[tailStart] ?? null;
+        for (const next of state.slice(head, state.length - tail))
+            this.insertBefore(create(next), following, ChangeSource.Api);
+        for (const block of blocks.slice(head, tailStart))
+            block.remove(ChangeSource.Api);
+    }
+
+    private _selectedBlocks(): Set<unknown> {
+        const { activeContentBlock, selection } = this.muya.editor;
+        const contents = [activeContentBlock, selection.anchorBlock, selection.focusBlock, selection.image?.block];
+        return new Set(contents.map(content => content?.outMostBlock));
     }
 
     /** One undo step, preserving adjacent block instances; the caller restores the replacement's selection. */

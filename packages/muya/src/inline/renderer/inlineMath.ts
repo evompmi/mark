@@ -3,7 +3,6 @@ import type Renderer from './index';
 import type { IRenderBlock, ISyntaxRenderOptions } from './types';
 import katex from 'katex';
 import { CLASS_NAMES } from '../../config';
-import { htmlToVNode } from '../../utils/snabbdom';
 import { renderedObject } from '../readingText';
 import { delimitedParts } from './delimitedParts';
 import 'katex/dist/contrib/mhchem.mjs';
@@ -74,27 +73,22 @@ export default function inlineMath(this: Renderer, {
 
     const { content: math, type } = token;
 
-    const { loadMathMap } = this;
-
     const key = JSON.stringify([math, type, displayMode]);
-    let mathVnode = null;
+    let html = this.formulas.get(key);
+    let errorText: string | null = null;
     let previewSelector = `span.${CLASS_NAMES.MU_MATH_RENDER}`;
     // Inline math errors stay compact to keep the surrounding text baseline
     // (#4100, inline-math-align); surface the parse reason via the title.
     let errorTitle = '';
-    if (loadMathMap.has(key)) {
-        mathVnode = loadMathMap.get(key);
-    }
-    else {
+    if (html === undefined) {
         try {
-            const html = katex.renderToString(math, {
+            html = katex.renderToString(math, {
                 displayMode,
             });
-            mathVnode = htmlToVNode(html);
-            loadMathMap.set(key, mathVnode);
+            this.formulas.set(key, html);
         }
         catch (err) {
-            mathVnode = `<${translate('Invalid Mathematical Formula')}>`;
+            errorText = `<${translate('Invalid Mathematical Formula')}>`;
             previewSelector += `.${CLASS_NAMES.MU_MATH_ERROR}`;
             errorTitle = err instanceof Error ? err.message : '';
         }
@@ -118,8 +112,9 @@ export default function inlineMath(this: Renderer, {
                     start: String(start + marker.length),
                     end: String(end - marker.length),
                 },
+                ...(html !== undefined && { props: { innerHTML: html } }),
             },
-            mathVnode,
+            errorText,
         ),
     ]);
     return [

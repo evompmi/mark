@@ -1,29 +1,33 @@
-import type { Emoji as EmojiType } from '../../config/emojis';
+import type { IEmoji } from '../../config/emojis';
 import Fuse from 'fuse.js';
-import emojis from '../../config/emojis';
+import getEmojis from '../../config/emojis';
 
-const emojisForSearch: Record<string, EmojiType[]> = {};
+let emojisForSearch: Record<string, IEmoji[]> | undefined;
 
-for (const emoji of emojis) {
-    if (emojisForSearch[emoji.category])
-        emojisForSearch[emoji.category].push(emoji);
-    else
-        emojisForSearch[emoji.category] = [emoji];
+function emojisByCategory(): Record<string, IEmoji[]> {
+    if (!emojisForSearch) {
+        emojisForSearch = {};
+        for (const emoji of getEmojis())
+            (emojisForSearch[emoji.category] ??= []).push(emoji);
+    }
+
+    return emojisForSearch;
 }
 
 class Emoji {
     // cache key is the search text, and the value is search results by category.
-    private _cache: Map<string, Record<string, EmojiType[]>> = new Map();
+    private _cache: Map<string, Record<string, IEmoji[]>> = new Map();
 
-    search(text: string): Record<string, EmojiType[]> {
+    search(text: string): Record<string, IEmoji[]> {
         const { _cache: cache } = this;
         if (cache.has(text))
             return cache.get(text)!;
 
-        const result: Record<string, EmojiType[]> = {};
+        const groups = emojisByCategory();
+        const result: Record<string, IEmoji[]> = {};
 
-        Object.keys(emojisForSearch).forEach((category) => {
-            const fuse = new Fuse(emojisForSearch[category], {
+        Object.keys(groups).forEach((category) => {
+            const fuse = new Fuse(groups[category], {
                 includeScore: true,
                 keys: ['aliases', 'tags'],
             });

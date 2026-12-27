@@ -1,6 +1,13 @@
 import components from 'prismjs/components.js';
 import getLoader from 'prismjs/dependencies';
 
+// Each grammar also exists minified, which a plain dynamic import would bundle too.
+const grammars = import.meta.glob([
+    '../../../node_modules/prismjs/components/prism-*.js',
+    '!../../../node_modules/prismjs/components/*.min.js',
+    '!../../../node_modules/prismjs/components/prism-core.js',
+]);
+
 export interface ILangLoadStatus {
     lang: string;
     status: 'noexist' | 'cached' | 'loaded';
@@ -80,9 +87,7 @@ function initLoadLanguage(Prism: IPrismLike) {
                 return;
             }
             delete Prism.languages[lang];
-            await import(
-                `../../../node_modules/prismjs/components/prism-${lang}.js`,
-            );
+            await grammars[`../../../node_modules/prismjs/components/prism-${lang}.js`]();
             loadedLanguages.add(lang);
             statuses.push({ lang, status: 'loaded' });
         };

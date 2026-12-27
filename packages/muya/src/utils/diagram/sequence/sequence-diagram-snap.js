@@ -1867,6 +1867,11 @@ Diagram.prototype.drawSVG = function (container, options) {
   var Theme = Diagram.themes[options.theme]
   new Theme(this, options, function (drawing) {
     drawing.draw(div)
+    // Snap's registry holds every element it wrapped while the SVG has a parent, which keeps
+    // a removed editor alive. Show a copy, and take the original apart so the registry lets go.
+    var svg = drawing.paper_.node
+    svg.replaceWith(svg.cloneNode(true))
+    svg.replaceChildren()
   })
 } // end of drawSVG
 

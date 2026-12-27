@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type Parent from '../../block/base/parent';
 import type { IJSONChangePayload } from '../../state/changePayload';
 import type { IBulletListState, TState } from '../../state/types';
 import * as json1 from 'ot-json1';
@@ -310,6 +311,90 @@ describe('completed edit transactions', () => {
         expect(change).not.toHaveBeenCalled();
         muya.editor.updateContents(paragraph(), null, ChangeSource.User);
         expectConsistent(muya, true);
+    });
+
+    it('rolls back when an operation does not fit the ones before it', () => {
+        const muya = boot();
+        const before = muya.getState();
+        const change = vi.fn();
+        muya.on('json-change', change);
+        const { transactions } = muya.editor;
+        expect(() => muya.transact(() => {
+            muya.insertParagraph('after', 'b');
+            transactions.enqueue(json1.removeOp([0]));
+            transactions.enqueue(json1.editOp([0, 'missing', 'text'], 'text-unicode', ['x']));
+        })).toThrow();
+        expect(muya.getState()).toEqual(before);
+        expectConsistent(muya, false);
+        expect(transactions.isActive).toBe(false);
+        expect(change).not.toHaveBeenCalled();
+        muya.editor.updateContents(paragraph(), null, ChangeSource.User);
+        expectConsistent(muya, true);
+    });
+
+    it('composes many dependent edits in their order, as one undo step', () => {
+        const muya = boot('zero\n\none\n\ntwo\n');
+        const before = muya.getState();
+        const { transactions } = muya.editor;
+        const changes: IJSONChangePayload[] = [];
+        muya.on('json-change', (change: IJSONChangePayload) => changes.push(change));
+        let seed = 3;
+        const random = (limit: number) => {
+            seed = (Math.imul(seed, 1103515245) + 12345) & 0x7FFFFFFF;
+            return (seed >> 8) % limit;
+        };
+        let expected = before;
+        muya.transact(() => {
+            for (let i = 0; i < 101; i++) {
+                const { scrollPage } = muya.editor;
+                const index = random(scrollPage!.length());
+                const block = scrollPage!.queryBlock([index]) as Parent;
+                if (index > 0 && random(4) === 0) {
+                    block.insertInto(scrollPage!, scrollPage!.firstChild as Parent);
+                }
+                else {
+                    const content = block.firstContentInDescendant()!;
+                    content.text = `${content.text.slice(random(3))}${i}`;
+                }
+                if (random(5) === 0)
+                    expect(transactions.candidateState).toEqual(liveState(muya));
+            }
+            expected = liveState(muya);
+        });
+        expect(changes).toHaveLength(1);
+        expect(muya.getState()).toEqual(expected);
+        expect(muya.getHistory().stack.undo).toHaveLength(1);
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+        expect(liveState(muya)).toEqual(before);
+        muya.redo();
+        expect(muya.getState()).toEqual(expected);
+    });
+
+    it('keeps history entries independent of the live document', () => {
+        const muya = boot('one\n\ntwo\n');
+        const firstBlock = () => muya.editor.scrollPage!.firstChild as Parent;
+        const states = [muya.getState()];
+        const edit = (command: () => void) => {
+            muya.transact(command);
+            states.push(muya.getState());
+        };
+        edit(() => void (firstBlock().firstContentInDescendant()!.text = 'one changed'));
+        edit(() => firstBlock().remove());
+        edit(() => void (firstBlock().firstContentInDescendant()!.text = 'two changed'));
+
+        for (let round = 0; round < 2; round++) {
+            for (const state of states.slice(0, -1).reverse()) {
+                const entries = structuredClone(muya.getHistory().stack.undo.slice(0, -1).map(({ operation }) => operation));
+                muya.undo();
+                expect(muya.getState()).toEqual(state);
+                expect(muya.getHistory().stack.undo.map(({ operation }) => operation)).toEqual(entries);
+            }
+            for (const state of states.slice(1)) {
+                muya.redo();
+                expect(muya.getState()).toEqual(state);
+            }
+        }
     });
 
     it('aborts the outer scope even when a nested command exception is caught', () => {

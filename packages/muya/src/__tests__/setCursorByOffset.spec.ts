@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 
+import type { ISelectionEndpoint } from '../selection/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya } from '../muya';
 import { injectSentinels, resolveSentinelCursor } from '../selection/offsetCursor';
+import { contentPath } from '../selection/state';
+import { SelectionType } from '../selection/types';
 
 // PARITY (gap PG2): the source-code -> WYSIWYG handoff carries only a
 // CodeMirror `{ line, ch }` index cursor. `setCursorByOffset` reproduces the
@@ -87,8 +90,7 @@ describe('muya.setCursorByOffset() (PG2)', () => {
             focus: { line: 0, ch: 5 },
         });
         expect(sentinelMarkdown).not.toBeNull();
-        muya.editor.setContent(sentinelMarkdown!);
-        const cursor = resolveSentinelCursor(muya.editor.scrollPage!);
+        const cursor = resolveSentinelCursor(muya.editor.jsonState.markdownToState(sentinelMarkdown!));
         expect(cursor).not.toBeNull();
         expect(cursor!.anchor!.offset).toBe(0);
         expect(cursor!.focus!.offset).toBe(5);
@@ -134,5 +136,90 @@ describe('muya.setCursorByOffset() (PG2)', () => {
         // have cleared it).
         const after = muya.getHistory();
         expect(after.stack.undo.length).toBe(before.stack.undo.length);
+    });
+
+    // Finds the cursor by rendering the document with the markers in it.
+    function setCursorByRendering(muya: Muya, line: number, start: number, end: number): boolean {
+        const markdown = muya.getMarkdown();
+        const marked = injectSentinels(markdown, { anchor: { line, ch: start }, focus: { line, ch: end } })!;
+        muya.setContent(marked);
+        const hits = ['mUyAcUrSoRzZqAnChOr9x7kPvWb', 'mUyAcUrSoRzZqFoCuS4t2nDhGj'].map((marker) => {
+            let hit: ISelectionEndpoint | null = null;
+            muya.editor.scrollPage!.depthFirstTraverse((block) => {
+                if (hit || !block.isContent())
+                    return;
+                const markers = /mUyAcUrSoRzZq(?:AnChOr9x7kPvWb|FoCuS4t2nDhGj)/g;
+                const offset = block.text.indexOf(marker);
+                if (offset >= 0)
+                    hit = { path: contentPath(block), offset: block.text.slice(0, offset).replace(markers, '').length };
+            });
+            return hit;
+        });
+        muya.setContent(markdown);
+        const anchor = hits[0] ?? hits[1];
+        const focus = hits[1] ?? hits[0];
+        return !!anchor && !!focus && muya.setSelection({ kind: SelectionType.TEXT, anchor, focus });
+    }
+
+    it('gives the same result as rendering the document with markers, at every position', () => {
+        const markdown = [
+            '# Title',
+            'Some **bold** text\nand more',
+            '- one\n  - [ ] two\n\n    three\n1. four',
+            '> quoted\n> > deeper',
+            '| a | b |\n| --- | --- |\n| c | d |',
+            '```js\nlet a\n\nlet b\n```',
+            '$$\nx^2\n$$',
+            '<div>\nhtml\n</div>',
+            'Setext\n===',
+            '---',
+            '[x]: https://example.com',
+            'last',
+        ].join('\n\n');
+        const muya = bootMuya(markdown);
+        const reference = bootMuya(markdown);
+        const lines = muya.getMarkdown().split('\n');
+        let resolved = 0;
+        for (const [line, { length }] of lines.entries()) {
+            for (let ch = 0; ch <= length; ch++) {
+                const end = Math.min(ch + 2, length);
+                const expected = setCursorByRendering(reference, line, ch, end);
+                const actual = muya.setCursorByOffset({ anchor: { line, ch }, focus: { line, ch: end } });
+                const place = `line ${line}, character ${ch}`;
+                expect(actual, place).toBe(expected);
+                expect(muya.getSelectionState(), place).toEqual(reference.getSelectionState());
+                resolved += Number(actual);
+            }
+        }
+        expect(resolved).toBeGreaterThan(100);
+        expect(muya.getState()).toEqual(reference.getState());
+    }, 30_000);
+
+    it('keeps the blocks of the document', () => {
+        const muya = bootMuya('one\n\ntwo');
+        const blocks = [...muya.editor.scrollPage!.children.iterator()];
+        expect(muya.setCursorByOffset({ anchor: { line: 2, ch: 1 }, focus: { line: 2, ch: 1 } })).toBe(true);
+        expect([...muya.editor.scrollPage!.children.iterator()]).toEqual(blocks);
+    });
+
+    it('resolves against the written document when Markdown cannot express the state', () => {
+        const muya = bootMuya('');
+        muya.setContent([
+            { name: 'paragraph', text: 'one' },
+            { name: 'paragraph', text: '' },
+            { name: 'paragraph', text: '' },
+            { name: 'paragraph', text: 'two' },
+        ]);
+        const line = muya.getMarkdown().split('\n').indexOf('two');
+        expect(muya.setCursorByOffset({ anchor: { line, ch: 2 }, focus: { line, ch: 2 } })).toBe(true);
+        const { block, offset } = muya.editor.selection.getTextSelection()!.anchor;
+        expect([block.text, offset]).toEqual(['two', 2]);
+    });
+
+    it('keeps an edit that is not committed yet', () => {
+        const muya = bootMuya('one\n\ntwo');
+        muya.editor.scrollPage!.firstContentInDescendant()!.text = 'edited';
+        muya.setCursorByOffset({ anchor: { line: 2, ch: 1 }, focus: { line: 2, ch: 1 } });
+        expect(muya.getMarkdown().trim()).toBe('edited\n\ntwo');
     });
 });

@@ -1,8 +1,8 @@
 import { CLASS_NAMES } from '../config';
-import emojis from '../config/emojis';
+import getEmojis from '../config/emojis';
 
 export function validEmoji(text: string) {
-    return emojis.find((emoji) => {
+    return getEmojis().find((emoji) => {
         return emoji.aliases.includes(text);
     });
 }

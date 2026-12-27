@@ -3,6 +3,7 @@ import type { Muya } from '../muya';
 import type { TState } from './types';
 import * as json1 from 'ot-json1';
 import { deepClone } from '../utils';
+import { commonEnds, equalStates } from './equalStates';
 import { getTOC } from './getTOC';
 
 import { MarkdownToState } from './markdownToState';
@@ -89,31 +90,22 @@ class JSONState {
         const nextState
             = typeof content === 'string' ? this.markdownToState(content) : deepClone(content);
 
+        // Comparing by position alone would record every block after an inserted one.
+        const { head, tail } = commonEnds(prevState, nextState);
+        const prevEnd = prevState.length - tail;
+        const nextEnd = nextState.length - tail;
         const components: JSONOpList[] = [];
-        const max = Math.max(prevState.length, nextState.length);
 
-        for (let i = 0; i < max; i++) {
-            if (i < prevState.length && i < nextState.length) {
-                if (
-                    JSON.stringify(prevState[i]) !== JSON.stringify(nextState[i])
-                ) {
-                    components.push(
-                        json1.replaceOp(
-                            [i],
-                            asDoc(prevState[i]),
-                            asDoc(nextState[i]),
-                        )!,
-                    );
-                }
-            }
-            else if (i < nextState.length) {
+        for (let i = head; i < nextEnd; i++) {
+            if (i >= prevEnd)
                 components.push(json1.insertOp([i], asDoc(nextState[i]))!);
-            }
+            else if (!equalStates(prevState[i], nextState[i]))
+                components.push(json1.replaceOp([i], asDoc(prevState[i]), asDoc(nextState[i]))!);
         }
 
-        // Remove surplus trailing blocks from the end so earlier indices stay
+        // Remove surplus blocks from the end so earlier indices stay
         // stable while composing.
-        for (let i = prevState.length - 1; i >= nextState.length; i--)
+        for (let i = prevEnd - 1; i >= Math.max(nextEnd, head); i--)
             components.push(json1.removeOp([i])!);
 
         // Compose from null: an empty array is not a valid json1 identity operation.

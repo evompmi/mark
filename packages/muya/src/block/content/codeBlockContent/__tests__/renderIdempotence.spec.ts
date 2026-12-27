@@ -115,4 +115,43 @@ describe('codeBlockContent render idempotence', () => {
         content.update();
         expect(content.domNode!.querySelector('.mu-highlight')).toBeNull();
     });
+
+    it('replaces only the nodes around an edit', () => {
+        const lines = Array.from({ length: 20 }, (_, i) => `const a${i} = ${i};`);
+        const content = codeContent(bootMuya(`\`\`\`js\n${lines.join('\n')}\n\`\`\`\n`));
+        const before = [...content.domNode!.childNodes];
+
+        content.text = content.text.replace('= 10;', '= "ten";');
+        content.update();
+
+        const after = new Set(content.domNode!.childNodes);
+        const replaced = before.filter(node => !after.has(node));
+        expect(replaced.length).toBeGreaterThan(0);
+        expect(replaced.length).toBeLessThan(5);
+    });
+
+    it('draws the same as a new block after any sequence of edits and highlights', () => {
+        const pieces = ['const a = 1;\n', '"text"', '// note\n', '/* open', '*/', '\n', '{', '}', ' ', '<b>&amp;', '`a`', 'てす'];
+        let seed = 5;
+        const random = (limit: number) => {
+            seed = (Math.imul(seed, 1103515245) + 12345) & 0x7FFFFFFF;
+            return (seed >> 8) % limit;
+        };
+        const content = codeContent(bootMuya('```js\nlet x = 0;\n```\n'));
+        const reference = codeContent(bootMuya('```js\nlet x = 0;\n```\n'));
+        for (let i = 0; i < 300; i++) {
+            const { text } = content;
+            const start = random(text.length + 1);
+            const removed = random(3) === 0 ? random(12) : 0;
+            const next = text.slice(0, start) + pieces[random(pieces.length)] + text.slice(start + removed);
+            const end = Math.min(next.length, start + 2);
+            const highlights = random(3) === 0 && end > start ? [{ start, end, active: random(2) === 0 }] : [];
+            content.text = next;
+            content.update(undefined, highlights as never);
+            reference.text = next;
+            reference.domNode!.innerHTML = '';
+            reference.update(undefined, highlights as never);
+            expect(content.domNode!.innerHTML, JSON.stringify(next)).toBe(reference.domNode!.innerHTML);
+        }
+    });
 });

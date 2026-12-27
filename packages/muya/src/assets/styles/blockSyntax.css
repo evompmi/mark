@@ -739,9 +739,18 @@ li.mu-task-list-item > span.mu-checkbox-checked::before {
     padding: 0;
 }
 
-.mu-table-inner tr th {
-    position: relative;
+/* The border is a shadow, 1px wider and higher than the cell so that neighbours share
+   their lines. Positioning each cell to draw it would give WebKit thousands of layers. */
+.mu-table-inner tr th,
+.mu-table-inner tr td {
+    box-shadow:
+        inset 1px 1px var(--table-border-color),
+        1px 0 var(--table-border-color),
+        0 1px var(--table-border-color),
+        1px 1px var(--table-border-color);
+}
 
+.mu-table-inner tr th {
     margin: 0;
     padding: 6px 13px;
 
@@ -750,8 +759,6 @@ li.mu-task-list-item > span.mu-checkbox-checked::before {
 }
 
 .mu-table-inner tr td {
-    position: relative;
-
     margin: 0;
     padding: 6px 13px;
 
@@ -762,15 +769,20 @@ li.mu-task-list-item > span.mu-checkbox-checked::before {
     font-weight: bold;
 }
 
-.mu-table-inner tr th::before,
-.mu-table-inner tr td::before {
+.mu-table-inner tr td.mu-table-cell-selected {
+    position: relative;
+}
+
+.mu-table-inner tr td.mu-table-cell-selected::before {
     position: absolute;
+    z-index: 1;
     inset: 0;
 
     box-sizing: border-box;
     width: calc(100% + 1px);
     height: calc(100% + 1px);
 
+    background: var(--editor-color-04);
     border: 1px solid var(--table-border-color);
 
     content: '';
@@ -785,12 +797,6 @@ li.mu-task-list-item > span.mu-checkbox-checked::before {
 .mu-table-inner tr th:last-child,
 .mu-table-inner tr td:last-child {
     margin-bottom: 0;
-}
-
-.mu-table-inner tr td.mu-table-cell-selected::before {
-    z-index: 1;
-
-    background: var(--editor-color-04);
 }
 
 .mu-table-inner tr td.mu-table-cell-border-top::before {
@@ -1132,12 +1138,14 @@ pre.mu-active.mu-fenced-code::after {
 }
 
 .mu-table-cell-content {
-    position: relative;
-    z-index: 2;
-
     min-width: 2em;
 
     overflow-wrap: anywhere;
+}
+
+.mu-table-cell-selected > .mu-table-cell-content {
+    position: relative;
+    z-index: 2;
 }
 
 /* Footnote definition block — port of marktext's `figure[data-role='FOOTNOTE']`

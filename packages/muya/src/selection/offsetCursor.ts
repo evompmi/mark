@@ -1,8 +1,7 @@
-import type Content from '../block/base/content';
-import type { ScrollPage } from '../block/scrollPage';
+import type { TBlockPath } from '../block/types';
 import type { TState } from '../state/types';
 import type { ITextSelectionState } from './types';
-import { contentPath } from './state';
+import { comparePaths } from './state';
 import { SelectionType } from './types';
 
 // Zero-based source-mode line and character coordinates.
@@ -73,31 +72,38 @@ export function injectSentinels(
 }
 
 interface ISentinelHit {
-    block: Content;
+    path: TBlockPath;
     offset: number;
 }
 
-// Find a marker without mutating the transient tree; offsets exclude that marker.
-function _findSentinel(scrollPage: ScrollPage, sentinel: string): ISentinelHit | null {
-    let hit: ISentinelHit | null = null;
+// Find a marker in the text of a content block; offsets exclude that marker.
+function _findSentinel(states: readonly TState[], sentinel: string, base: TBlockPath = []): ISentinelHit | null {
+    for (const [index, state] of states.entries()) {
+        const path = [...base, index];
+        if (state.name === 'code-block') {
+            const offset = state.meta.lang.indexOf(sentinel);
+            if (offset > -1)
+                return { path: [...path, 'meta', 'lang'], offset };
+        }
+        if ('text' in state) {
+            const offset = state.text.indexOf(sentinel);
+            if (offset > -1)
+                return { path: [...path, 'text'], offset };
+        }
+        if ('children' in state) {
+            const hit = _findSentinel(state.children, sentinel, [...path, 'children']);
+            if (hit)
+                return hit;
+        }
+    }
 
-    scrollPage.depthFirstTraverse((node) => {
-        if (hit || !node.isContent())
-            return;
-
-        const idx = node.text.indexOf(sentinel);
-        if (idx > -1)
-            hit = { block: node, offset: idx };
-    });
-
-    return hit;
+    return null;
 }
 
 // Return sentinel-free paths and offsets, or null when neither endpoint resolves.
-// Do not retain block references: the caller replaces the transient tree immediately.
-export function resolveSentinelCursor(scrollPage: ScrollPage): ITextSelectionState | null {
-    const anchorHit = _findSentinel(scrollPage, ANCHOR_SENTINEL);
-    const focusHit = _findSentinel(scrollPage, FOCUS_SENTINEL);
+export function resolveSentinelCursor(state: readonly TState[]): ITextSelectionState | null {
+    const anchorHit = _findSentinel(state, ANCHOR_SENTINEL);
+    const focusHit = _findSentinel(state, FOCUS_SENTINEL);
 
     if (!anchorHit && !focusHit)
         return null;
@@ -111,7 +117,7 @@ export function resolveSentinelCursor(scrollPage: ScrollPage): ITextSelectionSta
     // When both sentinels live in the same block, the second one's recorded
     // offset is shifted by the first sentinel's length. Normalize so both
     // offsets are expressed against the sentinel-free text.
-    if (anchor.block === focus.block) {
+    if (comparePaths(anchor.path, focus.path) === 0) {
         if (anchorOffset <= focusOffset)
             focusOffset = Math.max(focusOffset - ANCHOR_SENTINEL.length, anchorOffset);
         else
@@ -120,14 +126,8 @@ export function resolveSentinelCursor(scrollPage: ScrollPage): ITextSelectionSta
 
     return {
         kind: SelectionType.TEXT,
-        anchor: {
-            offset: anchorOffset,
-            path: contentPath(anchor.block),
-        },
-        focus: {
-            offset: focusOffset,
-            path: contentPath(focus.block),
-        },
+        anchor: { offset: anchorOffset, path: anchor.path },
+        focus: { offset: focusOffset, path: focus.path },
     };
 }
 

@@ -100,6 +100,8 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
                 this.renderArray = modes;
                 this.activeItem = modes[0];
                 this.render();
+                if (!fileIcons.isLoaded())
+                    void this._addIcons();
             }
             else {
                 this.hide();
@@ -111,6 +113,12 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
             if (this.status && (selection?.kind !== SelectionType.TEXT || selection.context.anchorBlock !== this._block))
                 this.hide();
         });
+    }
+
+    private async _addIcons() {
+        await fileIcons.load();
+        if (this.status)
+            this.render();
     }
 
     render() {

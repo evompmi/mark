@@ -8,7 +8,7 @@ import { Muya } from '../muya';
 // replacement used when the desktop shell hands a tab back from source-code
 // mode (parity gap PG14). The first `undo()` after a bulk replacement must
 // revert the ENTIRE change in one step, and `redo()` must re-apply it; both
-// directions rebuild the block tree wholesale (ScrollPage.updateState) rather
+// directions rebuild the block tree wholesale (ScrollPage.updateChangedState) rather
 // than walking it incrementally, so arbitrary block-type changes round-trip
 // without desyncing the live DOM from the authoritative json state.
 //

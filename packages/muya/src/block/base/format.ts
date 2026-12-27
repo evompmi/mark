@@ -28,6 +28,7 @@ import {
 } from '../../config';
 import { tokenEvents } from '../../inline/model/traversal';
 import { parseInline } from '../../inline/parser/lexer';
+import { readInline } from '../../inline/parser/sharedTokens';
 import { generator, SourceGenerationMode } from '../../inline/serialization';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
@@ -283,6 +284,28 @@ function checkTokenIsInlineFormat(token: Token) {
     return false;
 }
 
+function formatsAround(tokens: readonly Token[], start: number, end: number) {
+    const formats: Token[] = [];
+    const neighbors: Token[] = [];
+    for (const { token, exiting } of tokenEvents(tokens)) {
+        if (exiting || !checkTokenIsInlineFormat(token))
+            continue;
+        const { range } = token;
+        if (start >= range.start && end <= range.end)
+            formats.push(token);
+
+        if (
+            (start >= range.start && start <= range.end)
+            || (end >= range.start && end <= range.end)
+            || (start <= range.start && range.end <= end)
+        ) {
+            neighbors.push(token);
+        }
+    }
+
+    return { formats, neighbors };
+}
+
 function isColorSpanToken(token: Token): boolean {
     if (token.type !== 'html_tag' || token.tag.toLowerCase() !== 'span')
         return false;
@@ -338,7 +361,7 @@ class Format extends Content {
         type: Token['type'],
         includeEnd = false,
     ): Nullable<Token> {
-        const tokens = parseInline(text, {
+        const tokens = readInline(text, {
             profile: 'inline',
             options: this.muya.options,
         });
@@ -362,10 +385,10 @@ class Format extends Content {
 
     private _checkNotSameToken(oldText: string, text: string) {
         const { options } = this.muya;
-        const oldTokens = parseInline(oldText, {
+        const oldTokens = readInline(oldText, {
             options,
         });
-        const tokens = parseInline(text, {
+        const tokens = readInline(text, {
             options,
         });
 
@@ -410,7 +433,7 @@ class Format extends Content {
         const offsets = [anchor.offset, focus.offset];
         const NO_NEED_TOKEN_REG = /text|soft_line_break/;
 
-        for (const token of parseInline(text, {
+        for (const token of readInline(text, {
             labels,
             options: this.muya.options,
         })) {
@@ -1688,40 +1711,17 @@ class Format extends Content {
         if (cursor == null)
             return { formats: [], tokens: [], neighbors: [] };
 
-        const { start, end } = cursor;
-
-        const { text } = this;
-        const formats = [];
-        const neighbors = [];
-        const tokens = parseInline(text, {
+        // `format` rewrites these tokens, so they can't be shared ones.
+        const tokens = parseInline(this.text, {
             options: this.muya.options,
         });
 
-        for (const { token, exiting } of tokenEvents(tokens)) {
-            if (exiting)
-                continue;
-            if (
-                checkTokenIsInlineFormat(token)
-                && start.offset >= token.range.start
-                && end.offset <= token.range.end
-            ) {
-                formats.push(token);
-            }
+        return { tokens, ...formatsAround(tokens, cursor.start.offset, cursor.end.offset) };
+    }
 
-            if (
-                checkTokenIsInlineFormat(token)
-                && ((start.offset >= token.range.start
-                    && start.offset <= token.range.end)
-                || (end.offset >= token.range.start
-                    && end.offset <= token.range.end)
-                || (start.offset <= token.range.start
-                    && token.range.end <= end.offset))
-            ) {
-                neighbors.push(token);
-            }
-        }
-
-        return { formats, tokens, neighbors };
+    /** The formats that enclose a range, for reading only. */
+    readFormats(start: number, end: number): Token[] {
+        return formatsAround(readInline(this.text, { options: this.muya.options }), start, end).formats;
     }
 
     format(type: string) {

@@ -11,7 +11,7 @@ import type HTMLPreview from '../../commonMark/html/htmlPreview';
 import { CLASS_NAMES, HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { ChangeSource } from '../../../types';
 import { adjustOffset, escapeHTML, firstGraphemeLength, firstWordOfInfo, lastGraphemeLength, lineBounds } from '../../../utils';
-import { computeLineCount, repositionLineNumberSpans, syncLineNumbersSpans } from '../../../utils/codeBlockLineNumbers';
+import { computeLineCount, observeLineNumbers, syncLineNumbersSpans } from '../../../utils/codeBlockLineNumbers';
 import { getHighlightHtml, MARKER_HASH } from '../../../utils/highlightHTML';
 import prism, { loadedLanguages, transformAliasToOrigin, walkTokens } from '../../../utils/prism/index';
 import { tabText } from '../../../utils/tab';
@@ -31,11 +31,37 @@ function getIndentSpace(text: string, offset: number) {
     return match ? match[1] : '';
 }
 
-// Assigning identical innerHTML replaces caret text nodes and can freeze WebKit input.
-// Keep unchanged nodes alive.
+// Removing nodes one by one costs more than replacing all of them at once.
+const MAX_REPLACED_NODES = 50;
+
+// Replacing the caret's text node with an identical one can freeze WebKit input, and WebKit
+// takes seconds to lay out a few thousand new lines. Keep unchanged nodes alive.
 function replaceIfChanged(domNode: HTMLElement, html: string) {
-    if (domNode.innerHTML !== html)
+    if (domNode.innerHTML === html)
+        return;
+
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const current = [...domNode.childNodes];
+    const next = [...template.content.childNodes];
+    const shorter = Math.min(current.length, next.length);
+    let head = 0;
+    while (head < shorter && current[head].isEqualNode(next[head]))
+        head++;
+    let tail = 0;
+    while (tail < shorter - head && current[current.length - 1 - tail].isEqualNode(next[next.length - 1 - tail]))
+        tail++;
+
+    const removed = current.slice(head, current.length - tail);
+    if (removed.length > MAX_REPLACED_NODES) {
         domNode.innerHTML = html;
+        return;
+    }
+    const inserted = document.createDocumentFragment();
+    inserted.append(...next.slice(head, next.length - tail));
+    domNode.insertBefore(inserted, current[head] ?? null);
+    for (const node of removed)
+        node.remove();
 }
 
 function parseSelector(str = '') {
@@ -203,7 +229,7 @@ class CodeBlockContent extends Content {
     }
 
     private _lastLineCount = -1;
-    private _lineNumberResizeObserver: ResizeObserver | null = null;
+    private _observesLineNumbers = false;
 
     private _updateLineNumbers(text: string) {
         if (!this.muya.options.codeBlockLineNumbers)
@@ -216,21 +242,10 @@ class CodeBlockContent extends Content {
             syncLineNumbersSpans(wrapper, count);
             this._lastLineCount = count;
         }
-        this._observeLineNumberResize(wrapper);
-    }
-
-    // Measure after layout so code gutters follow content, wrapping and font changes.
-    private _observeLineNumberResize(wrapper: HTMLElement) {
-        if (this._lineNumberResizeObserver != null || typeof ResizeObserver === 'undefined')
-            return;
-        const codeEl = this.domNode!;
-        this._lineNumberResizeObserver = new ResizeObserver(() => {
-            if (codeEl.isConnected && wrapper.isConnected)
-                repositionLineNumberSpans(wrapper, codeEl);
-            else
-                this._lineNumberResizeObserver?.disconnect();
-        });
-        this._lineNumberResizeObserver.observe(codeEl);
+        if (!this._observesLineNumbers) {
+            this._observesLineNumbers = true;
+            observeLineNumbers(wrapper, this.domNode!);
+        }
     }
 
     override inputHandler(event: Event): void {

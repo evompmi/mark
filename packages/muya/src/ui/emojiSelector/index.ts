@@ -1,5 +1,5 @@
 import type { VNode } from 'snabbdom';
-import type { Emoji as EmojiType } from '../../config/emojis';
+import type { IEmoji } from '../../config/emojis';
 import type { Muya } from '../../index';
 
 import { query } from '../../utils/dom';
@@ -21,11 +21,11 @@ const defaultOptions = {
 export class EmojiSelector extends BaseScrollFloat {
     static pluginName = 'emojiPicker';
     public override capturesContentKeydown = true;
-    private _renderObj: Record<string, EmojiType[]> | null = null;
+    private _renderObj: Record<string, IEmoji[]> | null = null;
     private _oldVNode: VNode | null = null;
     private _emoji: Emoji = new Emoji();
-    public override renderArray: EmojiType[] = [];
-    public override activeItem: EmojiType | null = null;
+    public override renderArray: IEmoji[] = [];
+    public override activeItem: IEmoji | null = null;
 
     constructor(muya: Muya) {
         const name = 'mu-emoji-picker';
@@ -34,13 +34,13 @@ export class EmojiSelector extends BaseScrollFloat {
         this.listen();
     }
 
-    get renderObj(): Record<string, EmojiType[]> {
+    get renderObj(): Record<string, IEmoji[]> {
         return this._renderObj || {};
     }
 
-    set renderObj(obj: Record<string, EmojiType[]>) {
+    set renderObj(obj: Record<string, IEmoji[]>) {
         this._renderObj = obj;
-        const renderArray: EmojiType[] = [];
+        const renderArray: IEmoji[] = [];
         Object.keys(obj).forEach((key) => {
             renderArray.push(...obj[key]);
         });
@@ -62,7 +62,7 @@ export class EmojiSelector extends BaseScrollFloat {
             const text = emojiText.trim();
             if (text) {
                 this.renderObj = this._emoji.search(text);
-                const cb: (item: EmojiType) => void = (item) => {
+                const cb: (item: IEmoji) => void = (item) => {
                     if (block && block.setEmoji)
                         block.setEmoji(item.aliases[0]);
                 };
@@ -84,7 +84,7 @@ export class EmojiSelector extends BaseScrollFloat {
 
         const children = Object.keys(renderObj).map((category) => {
             const title = h('div.title', i18n.t(category) || category);
-            const emojis = renderObj[category].map((e: EmojiType) => {
+            const emojis = renderObj[category].map((e: IEmoji) => {
                 const selector = activeItem === e ? 'div.item.active' : 'div.item';
 
                 return h(
@@ -115,7 +115,7 @@ export class EmojiSelector extends BaseScrollFloat {
         this._oldVNode = vnode;
     }
 
-    getItemElement(item: EmojiType) {
+    getItemElement(item: IEmoji) {
         const label = item.aliases[0];
 
         return query<HTMLElement>(`[data-label="${label}"]`, this.floatBox!);

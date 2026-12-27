@@ -79,27 +79,64 @@ function measureLineTops(codeEl: HTMLElement): number[] {
     return tops;
 }
 
-// Align numbers to visual line tops in wrap mode. Call after layout, via requestAnimationFrame.
+interface ILineMeasurements {
+    spans: HTMLElement[];
+    tops: number[];
+    lineHeight: number;
+}
+
+function measureLines(wrapper: HTMLElement, codeEl: HTMLElement): ILineMeasurements {
+    const spans = Array.from(wrapper.children) as HTMLElement[];
+    const tops = spans.length ? measureLineTops(codeEl) : [];
+    const lineHeight = tops.length < spans.length
+        ? Number.parseFloat(getComputedStyle(wrapper).lineHeight) || 24
+        : 0;
+    return { spans, tops, lineHeight };
+}
+
+function placeLineNumbers({ spans, tops, lineHeight }: ILineMeasurements): void {
+    let top = 0;
+    spans.forEach((span, i) => {
+        // Anchor to the first text line, not the wrapper top, to cancel line-box leading.
+        // Unmeasurable empty lines stack by line-height; the first stays at the gutter top.
+        if (i < tops.length)
+            top = tops[i] - tops[0];
+        else if (i > 0)
+            top += lineHeight;
+        span.style.top = `${top}px`;
+    });
+}
+
+// Align numbers to visual line tops in wrap mode. Call after layout.
 export function repositionLineNumberSpans(
     wrapper: HTMLElement,
     codeEl: HTMLElement,
 ): void {
-    const spans = Array.from(wrapper.children) as HTMLElement[];
-    if (spans.length === 0)
+    placeLineNumbers(measureLines(wrapper, codeEl));
+}
+
+const wrappers = new WeakMap<Element, HTMLElement>();
+let resizeObserver: ResizeObserver | null = null;
+
+/**
+ * Keep line numbers next to their lines when content, wrapping or fonts change, until `codeEl`
+ * leaves the document. One observer serves every block: it measures all of them before it moves
+ * any number, so a document of code blocks lays out once instead of once per block.
+ */
+export function observeLineNumbers(wrapper: HTMLElement, codeEl: HTMLElement): void {
+    if (typeof ResizeObserver === 'undefined')
         return;
-
-    const tops = measureLineTops(codeEl);
-    const measuredCount = Math.min(tops.length, spans.length);
-    // Anchor to the first text line, not the wrapper top, to cancel line-box leading.
-    for (let i = 0; i < measuredCount; i++)
-        spans[i].style.top = `${tops[i] - tops[0]}px`;
-
-    // Unmeasurable empty lines stack by line-height; the first stays at the gutter top.
-    if (measuredCount < spans.length) {
-        const lineH = Number.parseFloat(getComputedStyle(wrapper).lineHeight) || 24;
-        for (let i = measuredCount; i < spans.length; i++) {
-            const prevTop = i > 0 ? Number.parseFloat(spans[i - 1].style.top || '0') : 0;
-            spans[i].style.top = i > 0 ? `${prevTop + lineH}px` : '0px';
+    resizeObserver ??= new ResizeObserver((entries, observer) => {
+        const measured: ILineMeasurements[] = [];
+        for (const { target } of entries) {
+            const wrapper = wrappers.get(target);
+            if (wrapper?.isConnected && target.isConnected)
+                measured.push(measureLines(wrapper, target as HTMLElement));
+            else
+                observer.unobserve(target);
         }
-    }
+        measured.forEach(placeLineNumbers);
+    });
+    wrappers.set(codeEl, wrapper);
+    resizeObserver.observe(codeEl);
 }

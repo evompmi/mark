@@ -101,8 +101,6 @@ function rederiveAncestors(item: TaskListItem): void {
 class TaskListCheckbox extends TreeNode {
     private _checked: boolean;
 
-    private _eventIds: string[] = [];
-
     static override blockName = 'task-list-checkbox';
 
     static create(muya: Muya, meta: ITaskListItemMeta) {
@@ -143,8 +141,6 @@ class TaskListCheckbox extends TreeNode {
     }
 
     listen() {
-        const { domNode, muya } = this;
-        const { eventCenter } = muya;
         const clickHandler = (event: Event) => {
             if (this.muya.isReadOnly) {
                 event.preventDefault();
@@ -172,11 +168,9 @@ class TaskListCheckbox extends TreeNode {
             (this.parent as TaskListItem).firstContentInDescendant()?.setCursor(0, 0, true);
         };
 
-        const eventIds = [
-            eventCenter.attachDOMEvent(domNode!, 'click', clickHandler),
-        ];
-
-        this._eventIds.push(...eventIds);
+        // The control owns this listener: removing an ancestor never reaches the checkbox,
+        // and an EventCenter reference would keep the whole old document alive.
+        this.domNode!.addEventListener('click', clickHandler);
     }
 
     update = (checked: boolean, source: ChangeSource = ChangeSource.Api) => {
@@ -218,18 +212,6 @@ class TaskListCheckbox extends TreeNode {
 
         if (isHTMLInputElement(this.domNode) && this.domNode.checked !== checked && !isFirefox)
             this.domNode.checked = checked;
-    }
-
-    private _detachDOMEvents() {
-        for (const id of this._eventIds)
-            this.muya.eventCenter.detachDOMEvent(id);
-    }
-
-    override remove(_source: ChangeSource) {
-        super.remove();
-        this._detachDOMEvents();
-
-        return this;
     }
 
     getState() {

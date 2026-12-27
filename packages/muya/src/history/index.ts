@@ -126,7 +126,7 @@ class History {
         const { operation, selection, rebuild } = this._stack[source].pop()!;
         const inverseOperation = json1.type.invertWithDoc(
             operation,
-            asDoc(this._muya.editor.jsonState.getState()),
+            asDoc(this._muya.editor.jsonState.rawState),
         );
 
         this._stack[dest].push({

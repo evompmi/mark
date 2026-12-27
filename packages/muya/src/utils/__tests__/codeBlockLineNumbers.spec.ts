@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     computeLineCount,
     LINE_NUMBERS_ROWS_CLASS,
@@ -138,5 +138,54 @@ describe('repositionLineNumberSpans', () => {
         expect((wrapper.children[0] as HTMLElement).style.top).toBe('0px');
         expect((wrapper.children[1] as HTMLElement).style.top).toBe('30px');
         expect((wrapper.children[2] as HTMLElement).style.top).toBe('60px');
+    });
+});
+
+describe('observeLineNumbers', () => {
+    it('measures every resized block before it moves a number, and lets go of removed blocks', async () => {
+        const unobserve = vi.fn();
+        let notify: (targets: Element[]) => void = () => {};
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback: (entries: { target: Element }[], observer: unknown) => void) {
+                notify = targets => callback(targets.map(target => ({ target })), this);
+            }
+
+            observe() {}
+            unobserve = unobserve;
+        });
+        const steps: string[] = [];
+        const rect = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(() => {
+            steps.push('measure');
+            return new DOMRect();
+        });
+        vi.resetModules();
+        const { observeLineNumbers } = await import('../codeBlockLineNumbers');
+        const codes = ['a', 'b', 'c'].map((text) => {
+            const wrapper = document.createElement('span');
+            syncLineNumbersSpans(wrapper, 1);
+            const code = document.createElement('code');
+            code.textContent = text;
+            document.body.append(wrapper, code);
+            const number = wrapper.children[0] as HTMLElement;
+            const { style } = number;
+            Object.defineProperty(number, 'style', { get: () => {
+                steps.push('move');
+                return style;
+            } });
+            observeLineNumbers(wrapper, code);
+            return code;
+        });
+        codes[2].remove();
+        try {
+            notify(codes);
+            expect(steps.filter(step => step === 'measure')).toHaveLength(2);
+            expect(steps.lastIndexOf('measure')).toBeLessThan(steps.indexOf('move'));
+            expect(unobserve).toHaveBeenCalledExactlyOnceWith(codes[2]);
+        }
+        finally {
+            rect.mockRestore();
+            vi.unstubAllGlobals();
+            document.body.replaceChildren();
+        }
     });
 });

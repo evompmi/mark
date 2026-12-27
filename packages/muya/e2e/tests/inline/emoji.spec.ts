@@ -1,25 +1,43 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures/muya';
 import { slowType } from '../helpers/keyboard';
 import { editor, floats } from '../helpers/selectors';
 
 test.describe('emoji picker', () => {
-    test('typing a complete :keyword: token triggers the emoji picker', async ({ page }) => {
+    // The wrapper hides itself with its opacity.
+    const wrapper = `.mu-float-wrapper:has(${floats.emojiPicker})`;
+
+    // The picker opens while the caret is between the two colons of `:text:`.
+    async function openPicker(page: Page) {
         await page.evaluate(() => window.muya!.setContent(''));
         await page.locator(editor.paragraph).first().click();
-        // The emoji-picker event fires when the inline lexer parses a complete
-        // emoji token at the cursor (`:smile`). Type the full keyword so the
-        // lexer recognises it.
-        await slowType(page, ':smile');
-        // The picker uses opacity to "hide" so toBeVisible may be unreliable.
-        // Confirm the picker container exists; if its render array is
-        // populated, the opacity will be 1.
-        const picker = page.locator(floats.emojiPicker);
-        await expect(picker).toHaveCount(1);
-        // Probe its computed opacity directly; some test runs see the picker
-        // visibly populated, others see an empty filter set. Either way, the
-        // wiring is exercised — assert the DOM exists rather than over-spec.
-        const opacity = await picker.evaluate(el => getComputedStyle(el).opacity);
-        expect(typeof opacity).toBe('string');
+        await slowType(page, 'a :h:');
+        await expect(page.locator(wrapper)).toHaveCSS('opacity', '0');
+        await page.keyboard.press('ArrowLeft');
+        await slowType(page, 'ear');
+        await expect(page.locator(wrapper)).toHaveCSS('opacity', '1');
+        const items = page.locator(`${floats.emojiPicker} .item`);
+        const count = await items.count();
+        await slowType(page, 't_eyes');
+        await expect.poll(() => items.count()).toBeLessThan(count);
+        await expect(items.first()).toHaveAttribute('data-label', 'heart_eyes');
+        return items;
+    }
+
+    test('filters while typing, and inserts the choice of the keyboard', async ({ page }) => {
+        const items = await openPicker(page);
+        const second = await items.nth(1).getAttribute('data-label');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(page.locator(wrapper)).toHaveCSS('opacity', '0');
+        expect(await page.evaluate(() => window.muya!.getMarkdown())).toBe(`a :${second}:\n`);
+    });
+
+    test('inserts the emoji that is clicked', async ({ page }) => {
+        const items = await openPicker(page);
+        await items.first().click();
+        await expect(page.locator(wrapper)).toHaveCSS('opacity', '0');
+        expect(await page.evaluate(() => window.muya!.getMarkdown())).toBe('a :heart_eyes:\n');
     });
 
     test('emoji picker DOM is detached only via opacity (not removed)', async ({ page }) => {

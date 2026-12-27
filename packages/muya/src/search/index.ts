@@ -5,13 +5,20 @@ import type { Muya } from '../muya';
 import type { IAnchorFocusInfo, ISelectionEndpoint, TSelectionState } from '../selection/types';
 import type { IMatch, IReplaceOption, ISearchOption } from './types';
 import { unfoldAllSections } from '../block/folding';
-import { DEFAULT_SEARCH_OPTIONS } from '../config';
+import { CLASS_NAMES, DEFAULT_SEARCH_OPTIONS } from '../config';
 import { comparePaths, contentPath, resolveContent, resolveEndpoint } from '../selection/state';
 import { SelectionDirection, SelectionType } from '../selection/types';
 import { buildRegexValue } from '../utils/search';
 import { matchBlock } from './blockMatches';
 
+const HIGHLIGHT_SELECTOR = `.${CLASS_NAMES.MU_HIGHLIGHT}, .${CLASS_NAMES.MU_SELECTION}`;
+
 type SearchPosition = Pick<IAnchorFocusInfo, 'block' | 'offset'>;
+
+function isSameHighlights(a: IHighlight[], b: IHighlight[]): boolean {
+    return a.length === b.length
+        && a.every(({ start, end, active }, i) => start === b[i].start && end === b[i].end && active === b[i].active);
+}
 
 export class Search {
     private _query: string = '';
@@ -21,8 +28,9 @@ export class Search {
     private _updating = false;
     private _visible = true;
     private _dirty = false;
-    // DOM identity detects highlights cleared by editing/focus even when text is unchanged.
-    private _renderedMatches = new Map<Content, { text: string; highlights: IHighlight[]; firstChild: ChildNode | null }>();
+    // Editing or focusing a block can redraw it without its highlights although the text is
+    // unchanged. The node drawn for the first highlight is then gone.
+    private _renderedMatches = new Map<Content, { text: string; highlights: IHighlight[]; drawn: Node | null }>();
     public matches: IMatch[] = [];
     public index: number = -1;
 
@@ -193,10 +201,8 @@ export class Search {
         const previous = this._renderedMatches.get(block);
         if (!previous && !highlights.length)
             return;
-        if (previous?.text === block.text && previous.firstChild === block.domNode?.firstChild
-            && previous.highlights.length === highlights.length
-            && highlights.every((h, i) => h.start === previous.highlights[i].start
-                && h.end === previous.highlights[i].end && h.active === previous.highlights[i].active)) {
+        if (previous?.text === block.text && this._isDrawn(block, previous.drawn)
+            && isSameHighlights(previous.highlights, highlights)) {
             return;
         }
 
@@ -207,7 +213,7 @@ export class Search {
 
         // Blur can re-render the block with highlights from this cache.
         const rendered = highlights.length
-            ? { text: block.text, highlights, firstChild: null as ChildNode | null }
+            ? { text: block.text, highlights, drawn: null as Node | null }
             : undefined;
         if (rendered)
             this._renderedMatches.set(block, rendered);
@@ -220,7 +226,11 @@ export class Search {
             block.blurHandler();
 
         if (rendered)
-            rendered.firstChild = block.domNode?.firstChild ?? null;
+            rendered.drawn = block.domNode?.querySelector(HIGHLIGHT_SELECTOR) ?? block.domNode?.firstChild ?? null;
+    }
+
+    private _isDrawn(block: Content, drawn: Node | null): boolean {
+        return drawn ? !!block.domNode?.contains(drawn) : !block.domNode?.firstChild;
     }
 
     private _innerReplace(matches: IMatch[], replacementOf: (match: IMatch) => string) {

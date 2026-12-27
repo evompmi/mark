@@ -12,6 +12,7 @@ import { CodeSpanScanner } from './codeSpan';
 import { consumeAutoLink, consumeAutoLinkExtension, consumeBacklash, consumeBackslashMath, consumeBacktickRun, consumeBracket, consumeChunk, consumeDelimiterSpan, consumeFootnote, consumeHardLineBreak, consumeHtmlEscape, consumeHtmlTag, consumePrefix, consumeSoftLineBreak, consumeSuperSubScript, consumeTailHeader, pushPending } from './consume';
 import { scanDelimiterSpans } from './delimiters';
 import { resolveInlineFeatures } from './features';
+import { matchPlainText, mayHoldAutolink } from './plainText';
 import { lowerPriority } from './precedence';
 import { matchPrefix } from './prefix';
 import { BLOCK_PROFILES } from './profiles';
@@ -149,8 +150,23 @@ const INLINE_RULES: readonly IRegexRule[] = [
     { match: matchTailHeader, consume: consumeTailHeader },
 ];
 
+function consumePlainText(state: ILexState, text: string): void {
+    if (!state.pending)
+        state.pendingStartPos = state.pos;
+    state.pending += text;
+    state.src = state.src.substring(text.length);
+    state.pos += text.length;
+}
+
 function consumeInlineSource(state: ILexState): void {
+    const autolinks = mayHoldAutolink(state);
     while (state.src.length) {
+        const plain = matchPlainText(state, autolinks);
+        if (plain) {
+            consumePlainText(state, plain);
+            continue;
+        }
+
         if (state.src[0] === '`') {
             const code = state.codeSpans.read(state.window.local(state.pos))!;
             consumeBacktickRun(state, code);
@@ -224,11 +240,7 @@ function consumeInlineSource(state: ILexState): void {
             continue;
         }
 
-        if (!state.pending)
-            state.pendingStartPos = state.pos;
-        state.pending += state.src[0];
-        state.src = state.src.substring(1);
-        state.pos++;
+        consumePlainText(state, state.src[0]);
     }
 
     pushPending(state);

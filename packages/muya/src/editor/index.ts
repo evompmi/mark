@@ -580,6 +580,7 @@ export class Editor {
             const commit = () => {
                 this.jsonState.apply(operation);
                 this._updateBlocks(blockOperation, view, selection, () => this.jsonState.getState());
+                this.scrollPage!.trackReferences();
                 if (replay && !selection)
                     this.selection.clear();
                 debug.log(JSON.stringify(operation));
@@ -616,7 +617,7 @@ export class Editor {
 
     private _updateBlocks(operation: JSONOp, view: ICompletedTransaction['view'], selection: Nullable<TSelectionState>, recover: () => TState[]) {
         if (view === 'rebuild') {
-            this.scrollPage!.updateState(recover());
+            this.scrollPage!.updateChangedState(recover());
             this._restoreSelection(selection);
             return;
         }
@@ -658,11 +659,10 @@ export class Editor {
     /**
      * Apply a history op by rebuilding the live block tree wholesale instead of
      * walking it incrementally (`updateContents`). The op is dispatched to the
-     * authoritative json state, then `ScrollPage.updateState` re-creates the DOM
-     * from that state — the same safe path `setContent` uses. Used for undo/redo
-     * of whole-document boundaries (e.g. exiting source-code mode) whose op
-     * shapes the incremental pick/drop walker cannot apply without desyncing the
-     * DOM from the json state.
+     * authoritative json state, then `ScrollPage.updateChangedState` re-creates the
+     * changed blocks from that state. Used for undo/redo of whole-document
+     * boundaries (e.g. exiting source-code mode) whose op shapes the incremental
+     * pick/drop walker cannot apply without desyncing the DOM from the json state.
      */
     rebuildContents(operation: JSONOp, selection: Nullable<TSelectionState>, source: ChangeSource, options: ITransactionOptions = {}) {
         if (!this._muya.canMutate)

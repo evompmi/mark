@@ -147,7 +147,7 @@ class Selection {
 
     getTextSelection(): IResolvedTextSelection | null {
         const state = this.getSelectionState();
-        const selection = state?.kind === SelectionType.TEXT ? this._resolveText(state, { includeFormats: false, validateOffsets: false }) : null;
+        const selection = state?.kind === SelectionType.TEXT ? this._resolveText(state, { endpointsOnly: true, validateOffsets: false }) : null;
         if (!selection)
             return null;
         const { anchor, focus, context } = selection;
@@ -170,6 +170,9 @@ class Selection {
     }
 
     getImageSelection(): IImageSelection | null {
+        // Skips reading the native selection, which can only yield text.
+        if (this.type !== SelectionType.IMAGE)
+            return null;
         const selection = this.getSelection();
         return selection?.kind === SelectionType.IMAGE ? selection : null;
     }
@@ -177,7 +180,7 @@ class Selection {
     setSelection(state: TSelectionState | null): boolean {
         if (state !== null && !isSelectionState(state))
             return false;
-        const selection = state ? this._resolve(state) : null;
+        const selection = state ? this._resolve(state, { endpointsOnly: true }) : null;
         if (state && !selection)
             return false;
         this._setting = true;
@@ -340,10 +343,10 @@ class Selection {
         this._lastPublished = '';
     }
 
-    private _resolve(state: TSelectionState): TSelection | null {
+    private _resolve(state: TSelectionState, textOptions?: { endpointsOnly?: boolean }): TSelection | null {
         switch (state.kind) {
             case SelectionType.TEXT:
-                return this._resolveText(state);
+                return this._resolveText(state, textOptions);
             case SelectionType.IMAGE:
                 return this._resolveImage(state);
             case SelectionType.TABLE:
@@ -353,7 +356,7 @@ class Selection {
 
     private _resolveText(
         state: Extract<TSelectionState, { kind: SelectionType.TEXT }>,
-        { includeFormats = true, validateOffsets = true } = {},
+        { endpointsOnly = false, validateOffsets = true } = {},
     ): ITextSelection | null {
         const endpoints = resolveTextSelectionEndpoints(this._muya, state, { validateOffsets });
         if (!endpoints)
@@ -370,11 +373,12 @@ class Selection {
         if (!isCollapsed)
             direction = order < 0 ? SelectionDirection.FORWARD : SelectionDirection.BACKWARD;
         const format = anchorBlock as Format;
-        const native = this._readNative();
+        // Coordinates can force a layout.
+        const native = endpointsOnly ? null : this._readNative();
         const cursorCoords = native ? getCursorCoords(direction === SelectionDirection.FORWARD) : null;
         const range = native ? document.getSelection()?.getRangeAt(0) : null;
-        const formats = includeFormats && isSelectionInSameBlock && typeof format.getFormatsInRange === 'function'
-            ? format.getFormatsInRange().formats
+        const formats = !endpointsOnly && isSelectionInSameBlock && typeof format.readFormats === 'function'
+            ? format.readFormats(Math.min(anchorOffset, focusOffset), Math.max(anchorOffset, focusOffset))
             : [];
         return {
             ...state,

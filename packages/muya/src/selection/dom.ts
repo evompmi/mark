@@ -191,7 +191,33 @@ export function getTextContent(node: Node, blackList: string[] = []) {
     return text;
 }
 
+// Their DOM text differs from the source text they stand for.
+const PROJECTED_SELECTOR = [
+    CLASS_NAMES.MU_MATH_RENDER,
+    CLASS_NAMES.MU_RUBY_RENDER,
+    CLASS_NAMES.MU_INLINE_IMAGE,
+].map(className => `.${className}`).join(',');
+
+function isPlainText(element: Element): boolean {
+    return element.querySelector(PROJECTED_SELECTOR) === null;
+}
+
+// A comment has text content too, but it is not part of an element's.
+function plainTextContent(node: Node): string {
+    return isElement(node) || node.nodeType === Node.TEXT_NODE ? node.textContent! : '';
+}
+
 export function getOffsetOfParagraph(node: Node, paragraph: HTMLElement): number {
+    if (paragraph.contains(node) && isPlainText(paragraph)) {
+        let length = 0;
+        for (let current = node; current !== paragraph; current = current.parentNode!) {
+            for (let sibling = current.previousSibling; sibling; sibling = sibling.previousSibling)
+                length += plainTextContent(sibling).length;
+        }
+
+        return length;
+    }
+
     let offset = 0;
     let preSibling: Node | null = node;
 
@@ -226,15 +252,18 @@ export function getNodeAndOffset(
 
     const childNodes = node.childNodes;
     const len = childNodes.length;
+    const isPlain = isElement(node) && isPlainText(node);
     let i;
     let count = 0;
 
     for (i = 0; i < len; i++) {
         const child = childNodes[i];
-        const textContent = getTextContent(child, [
-            CLASS_NAMES.MU_MATH_RENDER,
-            CLASS_NAMES.MU_RUBY_RENDER,
-        ]);
+        const textContent = isPlain
+            ? plainTextContent(child)
+            : getTextContent(child, [
+                    CLASS_NAMES.MU_MATH_RENDER,
+                    CLASS_NAMES.MU_RUBY_RENDER,
+                ]);
         const textLength = textContent.length;
 
         // Fix #1460 - put the cursor at the next text node or element if it can be put at the last of /^\n$/ or the next text node/element.

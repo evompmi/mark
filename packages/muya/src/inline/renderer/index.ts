@@ -21,6 +21,7 @@ import delEmStrongFac from './delEmStrongFactory';
 import em from './em';
 import emoji from './emoji';
 import footnoteIdentifier from './footnoteIdentifier';
+import { FormulaCache } from './formulaCache';
 import hardLineBreak from './hardLineBreak';
 import header from './header';
 import highlight from './highlight';
@@ -57,10 +58,7 @@ class Renderer {
     delEmStrongFac = delEmStrongFac;
     htmlRuby = htmlRuby;
 
-    public loadMathMap: Map<
-        string,
-    string | VNode | (string | VNode)[] | undefined
-    > = new Map();
+    formulas = new FormulaCache();
 
     readonly images: ImageResources;
 
@@ -180,7 +178,7 @@ class Renderer {
     dispose(): void {
         this.mounts.dispose();
         this.images.dispose();
-        this.loadMathMap.clear();
+        this.formulas.clear();
     }
 
     output(tokens: Token[], block: IRenderBlock, cursor: IInlineCursor, readingSpans?: IReadingSpan[]) {
@@ -188,7 +186,7 @@ class Renderer {
         const environment = { ...snapshot, root: block.domNode || snapshot.root };
         const session = new Renderer(() => environment, this.mounts, this.images);
         session.reading = readingSpans !== undefined;
-        session.loadMathMap = this.loadMathMap;
+        session.formulas = this.formulas;
         const rendered = new Map<Token, (VNode | string)[]>();
         const childNodes = (children: readonly Token[]) => {
             const nodes: (VNode | string)[] = [];

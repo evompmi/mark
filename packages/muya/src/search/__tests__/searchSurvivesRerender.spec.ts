@@ -159,4 +159,19 @@ describe('search refresh after a parse-affecting toggle', () => {
         expect(refreshed[0]).toBe(search);
         expect(search.value).toBe('>>>');
     });
+
+    it('draws the highlights of a code block again after a render without them kept its first node', () => {
+        const muya = bootMuya('```js\nconst first = 1;\nconst second = 2;\n```\n');
+        const search = muya.editor.searchModule;
+        search.search('second');
+        const { block } = search.matches[0];
+        const { firstChild } = block.domNode!;
+
+        block.update();
+        expect(highlightCount(muya)).toBe(0);
+        expect(block.domNode!.firstChild).toBe(firstChild);
+
+        search.refresh();
+        expect(highlightCount(muya)).toBe(1);
+    });
 });
