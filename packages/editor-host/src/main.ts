@@ -23,11 +23,13 @@ import {
   InlineFormatToolbar,
   type IMuyaOptions,
   LinkTools,
+  type ISelectionChangePayload,
   Muya,
   ParagraphFrontButton,
   ParagraphFrontMenu,
   ParagraphQuickInsertMenu,
   PreviewToolBar,
+  SelectionType,
   TableChessboard,
   TableColumnToolbar,
   TableDragBar,
@@ -35,11 +37,11 @@ import {
   type TState,
   wordCount
 } from '@muyajs/core'
-import { findActiveHeadingSlug } from './marktext/util/findActiveHeading'
 import {
   getTocHeadingScrollTop,
   TOP_LEVEL_HEADINGS_SELECTOR
 } from './marktext/util/tocNavigation'
+import { headingAbove } from './activeHeading'
 import { type Appearance, applyStyles, themeOptions } from './appearance'
 import type { ExportOptions } from './export'
 import { type Heading, request, type SearchState } from './bridge'
@@ -171,6 +173,8 @@ const scroller = document.querySelector<HTMLElement>('#scroller')!
 
 let headings: Heading[] = []
 let activeHeading = ''
+/** The entries of `headings` for the elements that show them. */
+let headingIds = new WeakMap<Element, string>()
 let outlineTimer = 0
 
 const sendOutline = () => {
@@ -178,8 +182,10 @@ const sendOutline = () => {
   const next = source
     ? source.outline()
     : muya.getTOC().map(({ slug, content, lvl }) => ({ id: slug, text: content, level: lvl }))
-  if (JSON.stringify(next) === JSON.stringify(headings)) return
+  const isUnchanged = JSON.stringify(next) === JSON.stringify(headings)
   headings = next
+  if (!source) linkHeadings()
+  if (isUnchanged) return
   void request('outlineChanged', { headings })
 }
 
@@ -190,14 +196,21 @@ const scheduleOutline = () => {
 
 const headingElements = () => scroller.querySelectorAll(TOP_LEVEL_HEADINGS_SELECTOR)
 
-const updateActiveHeading = (caretTop: number) => {
+const linkHeadings = () => {
   const elements = headingElements()
-  const positions = headings.map(({ id }, index) => ({
-    slug: id,
-    // A folded heading has no position.
-    top: elements[index]?.getClientRects().length ? elements[index].getBoundingClientRect().top : null
-  }))
-  setActiveHeading(findActiveHeadingSlug(positions, caretTop) ?? '')
+  headingIds = new WeakMap()
+  // Otherwise the document has changed since the outline was made, and a new outline will follow.
+  if (elements.length !== headings.length) return
+  headings.forEach(({ id }, index) => headingIds.set(elements[index], id))
+}
+
+const updateActiveHeading = (caret: Node | null) => {
+  const heading = headingAbove(caret)
+  if (!heading) return setActiveHeading('')
+  // Drawing the document again replaces its elements.
+  if (!headingIds.has(heading)) linkHeadings()
+  const id = headingIds.get(heading)
+  if (id !== undefined) setActiveHeading(id)
 }
 
 const setActiveHeading = (id: string) => {
@@ -300,6 +313,8 @@ const restoreView = (editor: Muya, { selection, folds, scrollTop }: ViewState) =
 
 // MARK: Source code
 
+let layoutTimer = 0
+
 const openSource = (state: SourceState, readOnly: boolean) => {
   hiddenView = viewState()
   document.body.classList.add('source-mode')
@@ -311,13 +326,17 @@ const openSource = (state: SourceState, readOnly: boolean) => {
     searchChanged: (search) => void request('searchChanged', search),
     activeHeadingChanged: setActiveHeading
   })
+  // The caret has just moved, and WebKit looks at its old place a moment later. In a large document
+  // without a layout that takes seconds, so the layout has to stay until then.
+  layoutTimer = window.setTimeout(() => document.body.classList.add('source-only'))
 }
 
 const closeSource = () => {
   source?.close()
   source = null
   hiddenView = null
-  document.body.classList.remove('source-mode')
+  window.clearTimeout(layoutTimer)
+  document.body.classList.remove('source-mode', 'source-only')
 }
 
 // MARK: Appearance
@@ -345,8 +364,9 @@ const applyAppearance = (next: Appearance) => {
   muya.setFocusMode(next.focusMode)
   const options = themeOptions(next)
   if (!previous || JSON.stringify(options) !== JSON.stringify(themeOptions(previous))) {
-    // Diagrams are drawn in the theme's colours.
-    redraw(muya, options)
+    // Diagrams are drawn in the theme's colours. Everything else gets them from the style sheets.
+    if (scroller.querySelector('.mu-diagram-block')) redraw(muya, options)
+    else muya.setOptions(options)
   }
   if (next.typewriter && !previous?.typewriter) {
     const selection = document.getSelection()
@@ -380,10 +400,10 @@ const createEditor = (payload: DocumentPayload, blocks?: TState[]) => {
     if (!isLoading) void request('changed', null)
     scheduleOutline()
   })
-  editor.on('selection-change', ({ selection }: { selection?: { context: { cursorCoords?: { y: number } | null } } | null }) => {
+  editor.on('selection-change', ({ selection }: ISelectionChangePayload) => {
     const y = selection?.context.cursorCoords?.y
-    if (y == null || isLoading) return
-    updateActiveHeading(y)
+    if (selection?.kind !== SelectionType.TEXT || y == null || isLoading) return
+    updateActiveHeading(selection.context.focusBlock.domNode ?? null)
     if (!isSearching) followCaret(y)
   })
   editor.on('search-refreshed', () => void request('searchChanged', searchState()))
@@ -544,7 +564,7 @@ const host = {
     const element = node instanceof Element ? node : node?.parentElement
     if (!element) return
     scrollToCenter(element)
-    updateActiveHeading(element.getBoundingClientRect().top)
+    updateActiveHeading(element)
   },
 
   revealHeading(id: string) {

@@ -10,6 +10,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['test/**/*.spec.ts'],
     globals: true,
+    // Otherwise every style sheet reads as an empty text.
+    css: { include: /themes\// },
     execArgv: ownStorage ? ['--no-experimental-webstorage'] : []
   }
 })

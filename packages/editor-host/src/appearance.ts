@@ -43,11 +43,27 @@ const [themeStyle, layoutStyle, customStyle] = ['theme', 'layout', 'custom'].map
   return element
 })
 
+/** Writing even the same text makes WebKit compute every style and the layout again. */
+const setStyle = (element: HTMLStyleElement, css: string) => {
+  if (element.textContent === css) return false
+  element.textContent = css
+  return true
+}
+
+/** WebKit doesn't exchange its own scroll bars for a theme's until the element stops scrolling once. */
+const refreshScrollBars = () => {
+  const scroller = document.querySelector<HTMLElement>('#scroller')
+  if (!scroller) return
+  scroller.style.overflow = 'hidden'
+  void getComputedStyle(scroller).overflow
+  scroller.style.overflow = ''
+}
+
 export const applyStyles = (appearance: Appearance) => {
   const { theme, editorLineWidth, hideScrollbar, customCss, typewriter } = appearance
-  document.head.append(themeStyle, layoutStyle, customStyle)
-  themeStyle.textContent = `@media not print {\n${themeCss(theme)}\n}`
-  layoutStyle.textContent = [
+  if (document.head.lastElementChild !== customStyle) document.head.append(themeStyle, layoutStyle, customStyle)
+  const changedTheme = setStyle(themeStyle, `@media not print {\n${themeCss(theme)}\n}`)
+  const layoutRules = [
     // 100px is the horizontal padding.
     /^\d+(?:ch|px|%)$/.test(editorLineWidth) &&
       `:root { --editorAreaWidth: calc(100px + ${editorLineWidth}); --editor-area-width: calc(100px + ${editorLineWidth}); }`,
@@ -55,7 +71,9 @@ export const applyStyles = (appearance: Appearance) => {
   ]
     .filter(Boolean)
     .join('\n')
-  customStyle.textContent = customCss
+  const changedLayout = setStyle(layoutStyle, layoutRules)
+  const changedCustom = setStyle(customStyle, customCss)
+  if (changedTheme || changedLayout || changedCustom) refreshScrollBars()
   document.body.classList.toggle('dark', isDarkThemeId(theme))
   document.body.classList.toggle('typewriter', typewriter)
 }

@@ -25,6 +25,10 @@ body {
 }
 
 .source-mode #scroller {
+  visibility: hidden;
+}
+
+.source-only #scroller {
   display: none;
 }
 
