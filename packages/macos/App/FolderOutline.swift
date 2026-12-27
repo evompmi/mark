@@ -85,6 +85,17 @@ final class FolderOutlineController: NSObject {
     if let selected { select(selected, scrolling: false) }
   }
 
+  /// Folders shown open, each one after the folder it is in.
+  var expandedFolders: [URL] {
+    get {
+      (0..<outline.numberOfRows).compactMap { outline.item(atRow: $0) as? FolderNode }.filter(outline.isItemExpanded).map(\.url)
+    }
+    set {
+      outline.collapseItem(nil, collapseChildren: true)
+      for url in newValue { if let node = tree.node(for: url) { outline.expandItem(node) } }
+    }
+  }
+
   func currentFileDidChange(to url: URL?) {
     guard url != currentFile else { return }
     currentFile = url

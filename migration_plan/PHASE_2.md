@@ -34,7 +34,7 @@ Core and app tests pass (`packages/macos/test.sh`). App tests use real windows a
 
 ## Known limits
 
-- **Memory:** each tab has its own web view, which keeps undo and scrolling separate but costs memory. Phase 3 will put unused tabs to sleep, using the same saved state as session restore.
+- **Memory:** each tab has its own web view, which keeps undo and scrolling separate but costs memory. Phase 3 puts unused tabs to sleep.
 - Tabs and folders aren't remembered after quitting. That is phase 3.
 - Hidden files and folders don't appear in the sidebar. MarkText shows them; this becomes a preference in phase 4.
 - Moving items by dragging, dragging tabs, the save and Trash prompts, and shortcuts such as ⌃Tab in the front window aren't covered by automatic tests.

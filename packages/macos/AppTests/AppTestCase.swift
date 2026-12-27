@@ -11,7 +11,7 @@ import WebKit
   let controller = AppDelegate.shared.makeWindow()
   var workspace: Workspace { controller.workspace }
   var model: DocumentModel { controller.workspace.current! }
-  var web: WKWebView { model.bridge.webView }
+  var web: WKWebView { model.bridge!.webView }
 
   init() throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -59,5 +59,5 @@ import WebKit
     }
   }
 
-  func markdown() async throws -> String { try await model.bridge.snapshot(id: model.id).markdown }
+  func markdown() async throws -> String { try await model.bridge!.snapshot(id: model.id).markdown }
 }

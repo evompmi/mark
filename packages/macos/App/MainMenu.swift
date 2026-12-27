@@ -49,6 +49,7 @@ enum MainMenu {
     menu.addItem(.separator())
     menu.add("Save", #selector(WorkspaceWindowController.saveDocument(_:)), "s")
     menu.add("Save As…", #selector(WorkspaceWindowController.saveDocumentAs(_:)), "s", [.command, .shift])
+    menu.add("Auto Save", #selector(AppDelegate.toggleAutosave(_:)))
     menu.add("Rename…", #selector(WorkspaceWindowController.renameDocument(_:)))
     return menu
   }
@@ -138,6 +139,8 @@ enum MainMenu {
 
   private static var viewMenu: NSMenu {
     let menu = NSMenu(title: "View")
+    menu.add("Reading Mode", #selector(WorkspaceWindowController.toggleReadingMode(_:)), "r", [.command, .control])
+    menu.addItem(.separator())
     menu.add("Show Sidebar", #selector(WorkspaceWindowController.toggleSidebarPane(_:)), "j")
     menu.add("Show Outline", #selector(WorkspaceWindowController.toggleOutline(_:)), "k")
     menu.add("Hide Tab Bar", #selector(WorkspaceWindowController.toggleTabBar(_:)), "b", [.command, .option])

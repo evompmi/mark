@@ -7,6 +7,14 @@ struct EditorSnapshot {
   var words: Int
 }
 
+/// What another editor needs to continue with the same document.
+struct EditorState {
+  /// Caret, scroll position and folded headings.
+  var view: String
+  /// The same, with the blocks and the undo history.
+  var full: String
+}
+
 struct Heading: Identifiable, Equatable {
   var id: String
   var text: String
@@ -85,10 +93,11 @@ final class EditorBridge: NSObject {
     webView.load(URLRequest(url: EditorAssetScheme.page))
   }
 
-  func load(_ markdown: String, id: UUID, directory: URL?, options: [String: Any]) async throws -> EditorSnapshot {
+  /// - Parameter state: Either part of an `EditorState`.
+  func load(_ markdown: String, id: UUID, directory: URL?, options: [String: Any], state: String?) async throws -> EditorSnapshot {
     await waitUntilReady()
     let payload: [String: Any] = [
-      "id": id.uuidString, "markdown": markdown, "directory": directory?.path ?? "", "options": options,
+      "id": id.uuidString, "markdown": markdown, "directory": directory?.path ?? "", "options": options, "state": state ?? "",
     ]
     return try snapshot(from: await call("return window.host.load(payload)", ["payload": payload]), id: id)
   }
@@ -98,6 +107,16 @@ final class EditorBridge: NSObject {
     await waitForTypedKeys()
     return try snapshot(from: await call("return window.host.snapshot()"), id: id)
   }
+
+  func state(id: UUID) async throws -> (EditorSnapshot, EditorState) {
+    await waitForTypedKeys()
+    let reply = try await call("return window.host.state()")
+    guard let values = reply as? [String: Any], let view = values["view"] as? String, let full = values["state"] as? String
+    else { throw EditorError.notResponding }
+    return (try snapshot(from: reply, id: id), EditorState(view: view, full: full))
+  }
+
+  func viewState() async -> String? { try? await call("return window.host.viewState()") as? String }
 
   /// WebKit hands key presses to the page one at a time, so fast typing can still be on its way.
   /// Gives up after half a second, because a key that WebKit swallows never arrives.
@@ -146,6 +165,7 @@ final class EditorBridge: NSObject {
   }
 
   func setDirectory(_ directory: URL) { send("window.host.setDirectory(value)", directory.path) }
+  func setReadOnly(_ isReadOnly: Bool) { send("window.host.setReadOnly(value)", isReadOnly) }
   func setOptions(_ options: [String: Any]) { send("window.host.setOptions(value)", options) }
   func undo() { send("window.host.undo()") }
   func redo() { send("window.host.redo()") }

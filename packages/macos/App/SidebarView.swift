@@ -200,7 +200,7 @@ struct OutlineView: View {
           VStack(alignment: .leading, spacing: 0) {
             ForEach(document.headings) { heading in
               let isActive = heading.id == document.activeHeading
-              Button { document.bridge.reveal(heading: heading.id) } label: {
+              Button { document.bridge?.reveal(heading: heading.id) } label: {
                 Text(heading.text.isEmpty ? "Untitled" : heading.text)
                   .lineLimit(2)
                   .fontWeight(isActive ? .semibold : .regular)

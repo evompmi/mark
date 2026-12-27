@@ -30,9 +30,17 @@ import Observation
 
   func select(_ tab: DocumentModel) {
     guard tab !== current else { return }
-    if find.isVisible { current?.bridge.endSearch() }
+    if find.isVisible { current?.bridge?.endSearch() }
+    current?.lastShown = .now
+    tab.wake()
     current = tab
     find.documentDidChange(to: tab)
+  }
+
+  /// Fills a new window with tabs from the last session.
+  func restore(_ saved: [SavedTab], current id: UUID?) {
+    tabs = saved.map { DocumentModel(files: files, restoring: $0) }
+    if let tab = tabs.first(where: { $0.id == id }) ?? tabs.first { select(tab) }
   }
 
   func addEmptyTab() async throws {
@@ -137,7 +145,7 @@ extension Array {
   }
 
   func show(replacing: Bool) async {
-    let selected = await document?.bridge.selectedText() ?? ""
+    let selected = await document?.bridge?.selectedText() ?? ""
     if !selected.isEmpty {
       text = options.isRegularExpression ? NSRegularExpression.escapedPattern(for: selected) : selected
     }
@@ -151,22 +159,22 @@ extension Array {
     guard isVisible else { return }
     isVisible = false
     pending?.cancel()
-    document?.bridge.endSearch()
-    document?.bridge.webView.focus()
+    document?.bridge?.endSearch()
+    document?.bridge?.webView.focus()
   }
 
   func find(next: Bool) async {
     guard isVisible, !text.isEmpty else { return await show(replacing: false) }
     // Going to the next match selects one anyway, so selecting here would skip the first.
     await finishPendingSearch(selectingMatch: false)
-    guard let document else { return }
-    document.search = await document.bridge.find(next: next)
+    guard let document, let bridge = document.bridge else { return }
+    document.search = await bridge.find(next: next)
   }
 
   func replace(all: Bool) async {
     await finishPendingSearch(selectingMatch: true)
-    guard let document, document.search.count > 0 else { return }
-    document.search = await document.bridge.replace(with: replacement, options, all: all)
+    guard let document, let bridge = document.bridge, document.search.count > 0, !document.isReadOnly else { return }
+    document.search = await bridge.replace(with: replacement, options, all: all)
   }
 
   private func scheduleSearch() {
@@ -192,7 +200,9 @@ extension Array {
 
   private func runSearch(selectingMatch: Bool) async {
     guard isVisible, let document, !Task.isCancelled else { return }
-    let state = await document.bridge.search(text, options, selectingMatch: selectingMatch)
+    try? await document.waitUntilAwake()
+    guard !Task.isCancelled, let bridge = document.bridge else { return }
+    let state = await bridge.search(text, options, selectingMatch: selectingMatch)
     guard !Task.isCancelled else { return }
     document.search = state
     pending = nil

@@ -22,14 +22,14 @@ import WebKit
     for character in "abcdefghijklmnopqrstuvwxyz" { press(String(character)) }
     try await model.save()
     #expect(try read(url) == "abcdefghijklmnopqrstuvwxyzhello\n")
-    #expect(model.bridge.lastScriptError == nil)
+    #expect(model.bridge!.lastScriptError == nil)
   }
 
   @Test func undoingEveryChangeMakesTheDocumentCleanAgain() async throws {
     _ = try await open("hello\n")
     press("x")
     try await waitUntil("typing marks the document as edited") { model.isEdited }
-    model.bridge.undo()
+    model.bridge!.undo()
     try await waitUntil("undo makes it clean") { !model.isEdited }
   }
 
@@ -105,7 +105,7 @@ import WebKit
     _ = try? await js("history.back()")
     try await Task.sleep(for: .milliseconds(300))
     #expect(web.url == EditorAssetScheme.page)
-    #expect(try await model.bridge.snapshot(id: model.id).markdown == "hello\n")
+    #expect(try await model.bridge!.snapshot(id: model.id).markdown == "hello\n")
   }
 
   // MARK: Images
@@ -124,7 +124,7 @@ import WebKit
     try png().write(to: image)
     _ = try await open("![alt](\(source))\n")
     try await waitUntil("the image loads") { try await js("return document.querySelector('.mu-image-container img')?.naturalWidth") as? Int == 7 }
-    #expect(try await model.bridge.snapshot(id: model.id).markdown == "![alt](\(source))\n")
+    #expect(try await model.bridge!.snapshot(id: model.id).markdown == "![alt](\(source))\n")
   }
 
   @Test func neverServesOtherLocalFiles() async throws {
@@ -144,9 +144,9 @@ import WebKit
   ])
   func formatsTheSelection(_ type: String, _ expected: String) async throws {
     _ = try await open("word\n")
-    model.bridge.selectAll()
-    model.bridge.format(type)
-    try await waitUntil("format \(type) gives \(expected)") { try await model.bridge.snapshot(id: model.id).markdown == expected }
+    model.bridge!.selectAll()
+    model.bridge!.format(type)
+    try await waitUntil("format \(type) gives \(expected)") { try await model.bridge!.snapshot(id: model.id).markdown == expected }
   }
 
   @Test(arguments: [
@@ -155,10 +155,10 @@ import WebKit
   ])
   func changesTheParagraph(_ type: String, _ expected: String) async throws {
     _ = try await open("word\n")
-    model.bridge.paragraph(type)
+    model.bridge!.paragraph(type)
     var last = ""
     try await waitUntil("paragraph \(type) gives \(expected), last \(last)") {
-      last = try await model.bridge.snapshot(id: model.id).markdown
+      last = try await model.bridge!.snapshot(id: model.id).markdown
       return last == expected
     }
     if last != expected { Issue.record("\(type): \(last.debugDescription)") }

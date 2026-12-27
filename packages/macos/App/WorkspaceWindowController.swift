@@ -50,8 +50,12 @@ final class WorkspaceWindowController: NSWindowController {
     window.center()
     Self.cascadePoint = window.cascadeTopLeft(from: Self.cascadePoint)
     workspace.folderSearch.folders = { [weak self] in self?.workspace.folders.roots.map(\.url) ?? [] }
-    workspace.onSelect = { [editor] in editor.show($0?.bridge.webView) }
+    workspace.onSelect = { [editor] in
+      editor.show($0?.bridge?.webView)
+      AppDelegate.shared.scheduleSleep()
+    }
     trackTitle()
+    trackSession()
   }
 
   required init?(coder: NSCoder) { fatalError("Windows are created in code") }
@@ -63,7 +67,7 @@ final class WorkspaceWindowController: NSWindowController {
     return controller
   }
 
-  func focusEditor() { workspace.current?.bridge.webView.focus() }
+  func focusEditor() { workspace.current?.bridge?.webView.focus() }
 
   private func trackTitle() {
     withObservationTracking {
@@ -74,6 +78,51 @@ final class WorkspaceWindowController: NSWindowController {
     } onChange: { [weak self] in
       Task { @MainActor in self?.trackTitle() }
     }
+  }
+
+  // MARK: Session
+
+  private func trackSession() {
+    withObservationTracking {
+      for tab in workspace.tabs { _ = (tab.url, tab.textVersion, tab.isEdited, tab.format, tab.isPreview, tab.isReadOnly) }
+      _ = (workspace.current?.id, workspace.showsTabBar, workspace.folders.roots.count)
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        AppDelegate.shared.session?.schedule()
+        self?.trackSession()
+      }
+    }
+  }
+
+  func saved(discarding discarded: Set<UUID>) async -> SavedWindow {
+    var saved = SavedWindow(frame: window?.frame ?? .zero)
+    for tab in workspace.tabs {
+      if let tab = await tab.saved(discardingChanges: discarded.contains(tab.id)) { saved.tabs.append(tab) }
+    }
+    saved.currentTab = workspace.current?.id
+    saved.folders = workspace.folders.roots.map(\.url)
+    saved.expandedFolders = folderOutline.expandedFolders
+    func width(_ item: NSSplitViewItem) -> Double? { item.isCollapsed ? nil : item.viewController.view.frame.width }
+    saved.sidebarWidth = width(sidebar)
+    saved.outlineWidth = width(outline)
+    saved.showsTabBar = workspace.showsTabBar
+    return saved
+  }
+
+  func restore(_ saved: SavedWindow) {
+    if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(saved.frame) }) { window?.setFrame(saved.frame, display: false) }
+    let exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
+    saved.folders.filter(exists).forEach(workspace.folders.add)
+    folderOutline.expandedFolders = saved.expandedFolders
+    workspace.showsTabBar = saved.showsTabBar
+    sidebar.isCollapsed = saved.sidebarWidth == nil
+    outline.isCollapsed = saved.outlineWidth == nil
+    split.view.layoutSubtreeIfNeeded()
+    if let width = saved.sidebarWidth { split.splitView.setPosition(width, ofDividerAt: 0) }
+    if let width = saved.outlineWidth { split.splitView.setPosition(split.view.bounds.width - width, ofDividerAt: 1) }
+    workspace.restore(saved.tabs.filter { tab in tab.draft != nil || tab.url.map(exists) == true }, current: saved.currentTab)
+    prepareTabs()
+    focusEditor()
   }
 
   // MARK: Opening
@@ -89,15 +138,21 @@ final class WorkspaceWindowController: NSWindowController {
     guard let tab = try await workspace.open(url, asPreview: asPreview) else { return }
     prepareTabs()
     // Arrow keys keep working in the sidebar while looking through files.
-    if !(asPreview && isCurrentInSidebar) { tab.bridge.webView.focus() }
+    if !(asPreview && isCurrentInSidebar) { tab.bridge?.webView.focus() }
     if !asPreview { NSDocumentController.shared.noteNewRecentDocumentURL(url) }
   }
 
   private func prepareTabs() {
     for tab in workspace.tabs {
       tab.onOpenLink = { [weak self, weak tab] in if let self, let tab { open(link: $0, from: tab) } }
-      tab.bridge.webView.openDocuments = { [weak self] in self?.open($0) }
+      tab.onOpenDocuments = { [weak self] in self?.open($0) }
+      tab.onWakeFailure = { [weak self, weak tab] in if let self, let tab { wakeDidFail(tab, $0) } }
     }
+  }
+
+  private func wakeDidFail(_ tab: DocumentModel, _ error: any Error) {
+    if tab.isUnread { workspace.close(tab) }
+    report("“\(tab.title)” couldn’t be opened.", error.localizedDescription)
   }
 
   private func open(_ urls: [URL]) {
@@ -170,20 +225,27 @@ final class WorkspaceWindowController: NSWindowController {
     return response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
   }
 
-  /// Returns `false` when the user wants to keep one of the documents open.
-  func confirmClosing(_ tabs: [DocumentModel]) async -> Bool {
+  /// Asks about every document with unsaved changes. Returns `false` when the user wants to keep
+  /// one of them open.
+  /// - Parameter discarded: Documents that needn't be saved, with their `changeCount` at the time
+  ///   the user said so. Later changes are asked about again.
+  func confirmClosing(_ tabs: [DocumentModel], discarded: inout [UUID: Int]) async -> Bool {
     for tab in tabs {
+      await tab.autosaveNow()
       // The last keystrokes may not have been reported yet.
       await tab.refreshEditedState()
-      guard tab.isEdited else { continue }
+      guard tab.isEdited, discarded[tab.id] != tab.changeCount else { continue }
       workspace.select(tab)
       window?.makeKeyAndOrderFront(nil)
       switch await ask(
         "Do you want to save the changes you made to “\(tab.title)”?",
-        "Your changes will be lost if you don’t save them.", ["Save", "Cancel", "Don’t Save"], destructive: 2)
+        "Your changes will be lost if you don’t save them.",
+        [tab.isReadOnly ? "Switch to Edit Mode and Save" : "Save", "Cancel", "Don’t Save"], destructive: 2)
       {
-      case 0: guard await save(tab) else { return false }
-      case 2: break
+      case 0:
+        tab.setReadOnly(false)
+        guard await save(tab) else { return false }
+      case 2: discarded[tab.id] = tab.changeCount
       default: return false
       }
     }
@@ -214,13 +276,20 @@ extension WorkspaceWindowController: NSWindowDelegate {
     guard !isClosing else { return false }
     isClosing = true
     Task {
-      if await confirmClosing(workspace.tabs) { sender.close() }
+      var discarded: [UUID: Int] = [:]
+      if await confirmClosing(workspace.tabs, discarded: &discarded) {
+        // The last window comes back at the next launch, without the changes that were discarded.
+        if AppDelegate.shared.windows.count == 1 { await AppDelegate.shared.session?.save(discarding: Set(discarded.keys)) }
+        sender.close()
+      }
       isClosing = false
     }
     return false
   }
 
   func windowWillClose(_ notification: Notification) { AppDelegate.shared.windowDidClose(self) }
+  func windowDidMove(_ notification: Notification) { AppDelegate.shared.session?.schedule() }
+  func windowDidResize(_ notification: Notification) { AppDelegate.shared.session?.schedule() }
 }
 
 // MARK: - Tabs and folders
@@ -238,7 +307,8 @@ extension WorkspaceWindowController: WorkspaceActions {
   func close(_ tabs: [DocumentModel]) {
     guard window?.attachedSheet == nil else { return }
     Task {
-      guard await confirmClosing(tabs) else { return }
+      var discarded: [UUID: Int] = [:]
+      guard await confirmClosing(tabs, discarded: &discarded) else { return }
       tabs.forEach(workspace.close)
       focusEditor()
     }
@@ -268,13 +338,16 @@ extension WorkspaceWindowController: WorkspaceActions {
     perform {
       try await self.open(url)
       guard let tab = self.workspace.tab(for: url) else { return }
+      try await tab.waitUntilAwake()
       await tab.refreshEditedState()
       let target = match.position(from: tab.savedText, in: tab.latestMarkdown)
-      tab.bridge.select(from: target.start, to: target.end)
+      tab.bridge?.select(from: target.start, to: target.end)
     }
   }
 
   func revert(_ tab: DocumentModel) { perform { try await tab.revertToDisk() } }
+
+  func saveCopy(_ tab: DocumentModel) { Task { await saveAs(tab) } }
 
   func rename(_ tab: DocumentModel) {
     guard let url = tab.url, let window else { return }
@@ -469,6 +542,9 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     QuickOpenPanel.show(over: window, recent: recent, folders: folders) { [weak self] in self?.openFile($0, asPreview: false) }
   }
 
+  @objc func toggleReadingMode(_ sender: Any?) {
+    if let tab = workspace.current { tab.setReadOnly(!tab.isReadOnly) }
+  }
   @objc func toggleSidebarPane(_ sender: Any?) { sidebar.animator().isCollapsed.toggle() }
   @objc func toggleOutline(_ sender: Any?) { outline.animator().isCollapsed.toggle() }
   @objc func toggleTabBar(_ sender: Any?) { workspace.showsTabBar.toggle() }
@@ -481,18 +557,24 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     focusEditor()
   }
 
+  private var canEdit: Bool { workspace.current?.isReadOnly == false }
+
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
     case #selector(toggleSidebarPane): item.title = sidebar.isCollapsed ? "Show Sidebar" : "Hide Sidebar"
     case #selector(toggleOutline): item.title = outline.isCollapsed ? "Show Outline" : "Hide Outline"
     case #selector(toggleTabBar): item.title = workspace.showsTabBar ? "Hide Tab Bar" : "Show Tab Bar"
+    case #selector(toggleReadingMode): item.state = workspace.current?.isReadOnly == true ? .on : .off
     default: break
     }
     // Commands would act on the document behind an open sheet.
     guard window?.attachedSheet == nil else { return false }
     switch item.action {
-    case #selector(applyFormat), #selector(applyParagraph), #selector(runEditorCommand): return workspace.current != nil && focusedField == nil
-    case #selector(saveDocument), #selector(saveDocumentAs), #selector(showFind), #selector(showReplace), #selector(findNext), #selector(findPrevious):
+    case #selector(runEditorCommand) where (item.representedObject as? String)?.hasPrefix("copyAs") == true:
+      return workspace.current != nil && focusedField == nil
+    case #selector(applyFormat), #selector(applyParagraph), #selector(runEditorCommand): return canEdit && focusedField == nil
+    case #selector(saveDocument), #selector(showReplace): return canEdit
+    case #selector(saveDocumentAs), #selector(showFind), #selector(findNext), #selector(findPrevious), #selector(toggleReadingMode):
       return workspace.current != nil
     case #selector(renameDocument): return workspace.current?.url != nil
     case #selector(selectNextTab), #selector(selectPreviousTab): return workspace.tabs.count > 1

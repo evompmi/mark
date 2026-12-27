@@ -4,11 +4,21 @@ import MarkTextCore
 /// MarkText's default preferences, translated for the engine and for reading files.
 enum EditorOptions {
   static let spellingKey = "checkSpelling"
+  static let autosaveKey = "autoSave"
+  static let autosaveDelayKey = "autoSaveDelay"
 
   private static let preferences: [String: Any] = {
     let url = Bundle.main.url(forResource: "DefaultPreferences", withExtension: "json")!
     return try! JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
   }()
+
+  /// Preferences the user can already change.
+  static var defaults: [String: Any] {
+    [spellingKey: false, autosaveKey: preferences[autosaveKey] ?? false, autosaveDelayKey: preferences[autosaveDelayKey] ?? 5000]
+  }
+
+  static var autosaves: Bool { UserDefaults.standard.bool(forKey: autosaveKey) }
+  static var autosaveDelay: Duration { .milliseconds(UserDefaults.standard.integer(forKey: autosaveDelayKey)) }
 
   private static let sharedNames = [
     "preferLooseListItem", "autoPairBracket", "autoPairMarkdownSyntax", "autoPairQuote",

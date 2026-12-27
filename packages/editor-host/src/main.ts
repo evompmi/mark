@@ -19,6 +19,7 @@ import {
   TableColumnToolbar,
   TableDragBar,
   TableRowColumMenu,
+  type TState,
   wordCount
 } from '@muyajs/core'
 import darkTheme from '../../desktop/src/renderer/src/assets/themes/dark.theme.css?inline'
@@ -37,6 +38,20 @@ interface DocumentPayload {
   /** Folder that relative image paths start from; empty for an unsaved document. */
   directory: string
   options: Partial<IMuyaOptions>
+  /** A `ViewState` or `EditorState` as JSON, to continue where another page stopped. */
+  state: string
+}
+
+interface ViewState {
+  selection: ReturnType<Muya['getSelectionState']>
+  folds: ReturnType<Muya['getHeadingFoldState']>
+  scrollTop: number
+}
+
+interface EditorState extends ViewState {
+  // Undo steps refer to exact blocks, which reading the Markdown again might not give.
+  blocks: TState[]
+  history: ReturnType<Muya['getHistory']>
 }
 
 interface Position {
@@ -225,6 +240,23 @@ const patternError = (pattern: string): SearchState['error'] => {
   }
 }
 
+// MARK: State
+
+/** What the reader sees, apart from the text itself. */
+const viewState = (): ViewState => ({
+  selection: muya?.getSelectionState() ?? null,
+  folds: muya?.getHeadingFoldState() ?? [],
+  scrollTop: scroller.scrollTop
+})
+
+const restoreView = (editor: Muya, { selection, folds, scrollTop }: ViewState) => {
+  editor.setHeadingFoldState(folds)
+  // The file can have changed since, and then the selection may no longer exist.
+  if (selection) editor.setSelection(selection)
+  editor.flush()
+  scroller.scrollTop = scrollTop
+}
+
 const isDark = window.matchMedia('(prefers-color-scheme: dark)')
 const themeOptions = (): Partial<IMuyaOptions> => ({
   mermaidTheme: isDark.matches ? 'dark' : 'default',
@@ -232,7 +264,7 @@ const themeOptions = (): Partial<IMuyaOptions> => ({
 })
 isDark.addEventListener('change', () => muya?.setOptions(themeOptions(), true))
 
-const createEditor = (payload: DocumentPayload) => {
+const createEditor = (payload: DocumentPayload, blocks?: TState[]) => {
   muya?.destroy()
   const element = document.createElement('div')
   scroller.replaceChildren(element)
@@ -240,6 +272,7 @@ const createEditor = (payload: DocumentPayload) => {
     ...payload.options,
     ...themeOptions(),
     markdown: payload.markdown,
+    json: blocks,
     locale: en,
     documentId: () => documentId,
     clipboardText: () => request('readClipboardText', null),
@@ -280,9 +313,12 @@ const host = {
     try {
       documentId = payload.id
       window.DIRNAME = payload.directory || undefined
-      muya = createEditor(payload)
+      const state = payload.state ? (JSON.parse(payload.state) as Partial<EditorState>) : null
+      muya = createEditor(payload, state?.blocks)
       headings = []
       activeHeading = ''
+      if (state?.history) muya.setHistory(state.history)
+      if (state) restoreView(muya, state as ViewState)
       sendOutline()
       return snapshot()
     } finally {
@@ -292,9 +328,24 @@ const host = {
 
   snapshot,
 
+  viewState: () => JSON.stringify(viewState()),
+
+  /** Everything `load` needs to continue in another page as if nothing had happened. */
+  state(): Snapshot & { view: string; state: string } {
+    const current = snapshot()
+    if (!muya) throw new Error('No document is loaded.')
+    const view = viewState()
+    const state: EditorState = { ...view, blocks: muya.getState(), history: muya.getHistory() }
+    return { ...current, view: JSON.stringify(view), state: JSON.stringify(state) }
+  },
+
+  setReadOnly(readOnly: boolean) {
+    muya?.setReadOnly(readOnly)
+  },
+
   /**
    * Shows a newer version of the same file, keeping the caret and scroll position.
-   * Returns null, and changes nothing, if the text is no longer `expected`.
+   * Undo brings the previous text back. Returns null, and changes nothing, if the text is no longer `expected`.
    */
   reload(markdown: string, expected: string | null): Snapshot | null {
     if (!muya || (expected !== null && snapshot().markdown !== expected)) return null
@@ -302,7 +353,7 @@ const host = {
     try {
       const caret = muya.getCursorOffset()
       const top = scroller.scrollTop
-      muya.setContent(markdown)
+      muya.replaceContent(markdown)
       if (caret) muya.setCursorByOffset(caret)
       scroller.scrollTop = top
       sendOutline()

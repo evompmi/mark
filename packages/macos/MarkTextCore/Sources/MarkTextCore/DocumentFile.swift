@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// How a document is stored, kept while it is open so that saving reproduces it.
-public struct DocumentFormat: Equatable, Sendable {
+public struct DocumentFormat: Equatable, Codable, Sendable {
   public var encoding: TextEncoding
   public var lineEnding: LineEnding
   public var trailingNewline: TrailingNewline
@@ -15,10 +15,10 @@ public struct DocumentFormat: Equatable, Sendable {
 }
 
 /// Identifies the exact bytes last read from or written to disk.
-public struct DiskFingerprint: Equatable, Sendable {
-  let digest: SHA256.Digest
+public struct DiskFingerprint: Equatable, Codable, Sendable {
+  let digest: Data
 
-  init(_ data: Data) { digest = SHA256.hash(data: data) }
+  init(_ data: Data) { digest = Data(SHA256.hash(data: data)) }
 }
 
 public struct LoadedDocument: Sendable {

@@ -6,9 +6,21 @@ final class EditorWebView: WKWebView {
   /// Key presses sent to the current page. The page counts the ones that have arrived.
   var keysSent = 0
 
+  /// While the document is still loading, key presses wait here.
+  var holdsKeys = false {
+    didSet {
+      guard !holdsKeys else { return }
+      let keys = heldKeys
+      heldKeys = []
+      keys.forEach(keyDown)
+    }
+  }
+  private var heldKeys: [NSEvent] = []
+
   func focus() { window?.makeFirstResponder(self) }
 
   override func keyDown(with event: NSEvent) {
+    if holdsKeys { return heldKeys.append(event) }
     keysSent += 1
     super.keyDown(with: event)
   }

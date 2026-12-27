@@ -23,7 +23,7 @@ import Testing
     #expect(try read(a) == "1aaa\n")
     #expect(try read(b) == "2bbb\n")
     controller.select(first)
-    first.bridge.undo()
+    first.bridge!.undo()
     try await waitUntil("undo reaches only the first tab") { try await markdown() == "aaa\n" }
     #expect(second.isEdited == false)
     press("3")
@@ -138,7 +138,7 @@ import Testing
 
   private func closeCurrent() -> Weak {
     defer { controller.close([model]) }
-    return Weak(tab: model, view: model.bridge.webView)
+    return Weak(tab: model, view: model.bridge!.webView)
   }
 
   @Test func closedDocumentsAreReleased() async throws {
@@ -163,7 +163,7 @@ import Testing
     let url = try await open("mine\n")
     press("x")
     try Data("theirs\n".utf8).write(to: url)
-    try await waitUntil("a notice appears") { model.notice?.action == .reload }
+    try await waitUntil("a notice appears") { model.notice?.action == .resolveConflict }
     #expect(try await markdown() == "xmine\n")
     controller.revert(model)
     try await waitUntil("reloading shows their text") { try await markdown() == "theirs\n" }
@@ -269,7 +269,7 @@ import Testing
     await find.replace(all: true)
     #expect(try await markdown() == "bird dog bird\n\nCat\n")
     #expect(model.search.count == 0)
-    model.bridge.undo()
+    model.bridge!.undo()
     try await waitUntil("undo restores both") { try await markdown() == "cat dog cat\n\nCat\n" }
     find.hide()
     try await waitUntil("the highlights go away") { try await js("return document.querySelector('.mu-highlight') === null") as? Bool == true }
@@ -326,12 +326,12 @@ import Testing
     _ = try await open("# One\n\n\(filler)## Two *em*\n\n\(filler)")
     try await waitUntil("headings arrive") { model.headings.map(\.text) == ["One", "Two em"] }
     #expect(model.headings.map(\.level) == [1, 2])
-    model.bridge.reveal(heading: model.headings[1].id)
+    model.bridge!.reveal(heading: model.headings[1].id)
     try await waitUntil("the heading scrolls into view") {
       let top = try await js("return document.querySelector('h2').getBoundingClientRect().top") as? Double ?? 9999
       return top >= 0 && top < 100
     }
-    model.bridge.select(from: TextPosition(line: 0, column: 2), to: TextPosition(line: 0, column: 2))
+    model.bridge!.select(from: TextPosition(line: 0, column: 2), to: TextPosition(line: 0, column: 2))
     try await waitUntil("the heading becomes active") { model.activeHeading == model.headings[0].id }
     press("x")
     try await waitUntil("typing in a heading updates the outline") { model.headings.first?.text == "xOne" }

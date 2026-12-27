@@ -9,6 +9,7 @@ import SwiftUI
   func rename(_ tab: DocumentModel)
   func revealInSidebar(_ tab: DocumentModel)
   func revert(_ tab: DocumentModel)
+  func saveCopy(_ tab: DocumentModel)
   func openFile(_ url: URL, showing match: TextMatch)
   var allTabs: [DocumentModel] { get }
 }
@@ -31,7 +32,7 @@ struct WorkspaceView: View {
           Divider()
         }
         if let notice = document.notice {
-          NoticeBar(notice: notice, reload: { actions.revert(document) }, dismiss: document.dismissNotice)
+          NoticeBar(notice: notice, document: document, actions: actions)
         }
       }
       // Always present, so that a new tab's editor can take the focus at once.
@@ -214,8 +215,11 @@ private struct FindBar: View {
             .textFieldStyle(.roundedBorder)
             .focused($focus, equals: .replacement)
             .onSubmit { Task { await find.replace(all: false) } }
-          Button("Replace") { Task { await find.replace(all: false) } }
-          Button("Replace All") { Task { await find.replace(all: true) } }
+          Group {
+            Button("Replace") { Task { await find.replace(all: false) } }
+            Button("Replace All") { Task { await find.replace(all: true) } }
+          }
+          .disabled(document.isReadOnly)
         }
         .disabled(document.search.count == 0 && focus != .replacement)
         .padding(.leading, 24)
@@ -237,15 +241,22 @@ private struct FindBar: View {
 
 private struct NoticeBar: View {
   let notice: Notice
-  let reload: () -> Void
-  let dismiss: () -> Void
+  let document: DocumentModel
+  let actions: any WorkspaceActions
 
   var body: some View {
     HStack {
       Label(notice.text, systemImage: "info.circle")
       Spacer()
-      if notice.action == .reload { Button("Discard My Changes and Reload", action: reload).controlSize(.small) }
-      Button("Dismiss", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly).buttonStyle(.borderless)
+      if notice.action == .resolveConflict {
+        Group {
+          Button("Use Version on Disk") { actions.revert(document) }.help("Undo brings your changes back.")
+          Button("Keep Mine", action: document.keepOwnVersion).help("Saving replaces the version on disk.")
+          Button("Save Mine As…") { actions.saveCopy(document) }
+        }
+        .controlSize(.small)
+      }
+      Button("Dismiss", systemImage: "xmark", action: document.dismissNotice).labelStyle(.iconOnly).buttonStyle(.borderless)
     }
     .font(.callout)
     .padding(.horizontal, 12)
@@ -265,6 +276,11 @@ private struct StatusBar: View {
     HStack(spacing: 16) {
       Text("^[\(document.words) word](inflect: true)")
       Spacer()
+      if document.isReadOnly {
+        Button("Reading Mode", systemImage: "lock.fill") { document.setReadOnly(false) }
+          .buttonStyle(.borderless)
+          .help("Switch to Edit Mode")
+      }
       Menu(document.format.lineEnding.displayName) {
         Picker("Line Endings", selection: $document.format.lineEnding) {
           Text("LF (macOS and Linux)").tag(LineEnding.lf)

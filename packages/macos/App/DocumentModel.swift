@@ -3,7 +3,7 @@ import MarkTextCore
 import Observation
 
 struct Notice: Equatable {
-  enum Action { case reload }
+  enum Action { case resolveConflict }
 
   var text: String
   var action: Action?
@@ -11,9 +11,15 @@ struct Notice: Equatable {
 
 /// One open document: its text lives in the editor engine, everything else lives here.
 @Observable final class DocumentModel: Identifiable {
-  @ObservationIgnored let id = UUID()
-  @ObservationIgnored let bridge = EditorBridge.make()
+  @ObservationIgnored let id: UUID
+  /// `nil` while the document sleeps. Each editor needs a web process, so only recently used
+  /// documents keep one.
+  @ObservationIgnored private(set) var bridge: EditorBridge?
   @ObservationIgnored var onOpenLink: (String) -> Void = { _ in }
+  @ObservationIgnored var onOpenDocuments: ([URL]) -> Void = { _ in }
+  @ObservationIgnored var onWakeFailure: (any Error) -> Void = { _ in }
+  /// Used to decide which documents may sleep.
+  @ObservationIgnored var lastShown = ContinuousClock.now
 
   private(set) var url: URL?
   private(set) var words = 0
@@ -22,6 +28,9 @@ struct Notice: Equatable {
   private(set) var activeHeading: String?
   /// Another app deleted or moved the file.
   private(set) var isMissing = false
+  private(set) var isReadOnly = false
+  /// Increases when `latestMarkdown` changes.
+  private(set) var textVersion = 0
   var search = SearchState()
   /// Opened by a single click in the sidebar. The next preview replaces it unless it is edited.
   var isPreview = false
@@ -34,19 +43,56 @@ struct Notice: Equatable {
   /// Muya normalizes some Markdown, so an untouched document must be saved from the first.
   @ObservationIgnored private(set) var savedText = ""
   @ObservationIgnored private var savedMarkdown = ""
-  /// Most recent engine text, used to recover when the web process crashes.
-  @ObservationIgnored private(set) var latestMarkdown = ""
+  /// Most recent engine text. While the document sleeps, this is the document.
+  @ObservationIgnored private(set) var latestMarkdown = "" {
+    didSet { if !latestMarkdown.hasSameBytes(as: oldValue) { textVersion += 1 } }
+  }
   @ObservationIgnored private var fingerprint: DiskFingerprint?
-  @ObservationIgnored private var changeCount = 0
+  @ObservationIgnored private(set) var changeCount = 0
   @ObservationIgnored private var lastSave: Task<Void, any Error>?
   @ObservationIgnored private var refresh: Task<Void, Never>?
+  @ObservationIgnored private var refreshDeadline: ContinuousClock.Instant?
+  @ObservationIgnored private var autosave: Task<Void, Never>?
+  /// The version on disk that competes with the unsaved changes.
+  @ObservationIgnored private var conflict: DiskFingerprint?
+  @ObservationIgnored private var sleep: Sleep?
+  @ObservationIgnored private var waking: Task<Void, any Error>?
   @ObservationIgnored private var watcher: PathWatcher?
   @ObservationIgnored private var diskCheck: Task<Void, Never>?
   @ObservationIgnored private let files: DocumentFileStore
 
-  init(files: DocumentFileStore) {
+  /// What `wake` needs.
+  private enum Sleep {
+    /// Restored from the last session, and not read from disk yet.
+    case unread(view: String?)
+    /// The text is in `latestMarkdown`.
+    case text(view: String?, full: String?)
+  }
+
+  init(files: DocumentFileStore, id: UUID = UUID()) {
     self.files = files
-    bridge.delegate = self
+    self.id = id
+  }
+
+  /// A document from the last session. It sleeps until it is first shown.
+  convenience init(files: DocumentFileStore, restoring tab: SavedTab) {
+    self.init(files: files, id: tab.id)
+    url = tab.url
+    isPreview = tab.isPreview
+    isReadOnly = tab.isReadOnly
+    guard let draft = tab.draft else {
+      sleep = .unread(view: tab.view)
+      return
+    }
+    sleep = .text(view: tab.view, full: nil)
+    latestMarkdown = draft.markdown
+    savedText = draft.savedText
+    savedMarkdown = draft.savedMarkdown
+    savedFormat = draft.savedFormat
+    format = draft.format
+    fingerprint = draft.fingerprint
+    hasTextChanges = !draft.markdown.hasSameBytes(as: draft.savedMarkdown)
+    watchFile()
   }
 
   var isEdited: Bool { hasTextChanges || format != savedFormat || isMissing }
@@ -56,6 +102,103 @@ struct Notice: Equatable {
 
   func startEmpty() async throws { try await show("", at: nil) }
 
+  // MARK: Sleeping
+
+  var isAwake: Bool { sleep == nil && waking == nil && bridge != nil }
+
+  private func startEditor() -> EditorBridge {
+    if let bridge { return bridge }
+    let new = EditorBridge.make()
+    new.delegate = self
+    new.webView.openDocuments = { [weak self] in self?.onOpenDocuments($0) }
+    bridge = new
+    return new
+  }
+
+  private func load(_ text: String, at url: URL?, state: String?) async throws -> EditorSnapshot {
+    var options = EditorOptions.engine
+    options["readOnly"] = isReadOnly
+    return try await startEditor().load(text, id: id, directory: url?.deletingLastPathComponent(), options: options, state: state)
+  }
+
+  /// Gives a sleeping document an editor at once. The text follows, and typed keys wait for it.
+  func wake() {
+    guard let sleep, waking == nil else { return }
+    let bridge = startEditor()
+    bridge.webView.holdsKeys = true
+    waking = Task {
+      defer {
+        waking = nil
+        bridge.webView.holdsKeys = false
+      }
+      do {
+        switch sleep {
+        case .unread(let view):
+          guard let url else { throw CocoaError(.fileNoSuchFile) }
+          let document = try await files.load(url, options: EditorOptions.loading)
+          try await show(document.text, at: url, state: view)
+          accept(document)
+        case .text(let view, let full):
+          let snapshot = try await load(latestMarkdown, at: url, state: full ?? view)
+          latestMarkdown = snapshot.markdown
+          words = snapshot.words
+          hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown)
+        }
+        self.sleep = nil
+        watchFile()
+      } catch {
+        self.bridge = nil
+        onWakeFailure(error)
+        throw error
+      }
+    }
+  }
+
+  /// Wakes the document if needed, and returns once its text is in the editor.
+  func waitUntilAwake() async throws {
+    wake()
+    try await waking?.value
+  }
+
+  /// Whether there is nothing to show if the document can't wake.
+  var isUnread: Bool { if case .unread = sleep { true } else { false } }
+
+  /// Ends the document's editor, and keeps what is needed to continue later.
+  /// - Parameter isNeeded: Checked last, because the user can return to the document meanwhile.
+  func fallAsleep(unless isNeeded: () -> Bool) async {
+    await finishSaving()
+    guard isAwake, let bridge else { return }
+    let changesBefore = changeCount
+    guard let (snapshot, state) = try? await bridge.state(id: id) else { return }
+    guard isAwake, changeCount == changesBefore, !isNeeded() else { return }
+    latestMarkdown = snapshot.markdown
+    words = snapshot.words
+    hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown)
+    refresh?.cancel()
+    sleep = .text(view: state.view, full: state.full)
+    self.bridge = nil
+  }
+
+  /// The document as the last session needs it.
+  func saved(discardingChanges: Bool) async -> SavedTab? {
+    if !discardingChanges { await refreshEditedState() }
+    var tab = SavedTab(id: id, url: url)
+    tab.isPreview = isPreview
+    tab.isReadOnly = isReadOnly
+    switch sleep {
+    case .unread(let view), .text(let view, _): tab.view = view
+    case nil: tab.view = await bridge?.viewState()
+    }
+    if isEdited, !discardingChanges {
+      tab.draft = SavedDraft(
+        markdown: latestMarkdown, format: format, savedText: savedText, savedMarkdown: savedMarkdown, savedFormat: savedFormat,
+        fingerprint: fingerprint)
+    }
+    return tab.url == nil && tab.draft == nil ? nil : tab
+  }
+
+  // MARK: Reading
+
   func open(_ url: URL) async throws {
     let document = try await files.load(url, options: EditorOptions.loading)
     try await show(document.text, at: url)
@@ -63,8 +206,8 @@ struct Notice: Equatable {
     watchFile()
   }
 
-  private func show(_ text: String, at url: URL?) async throws {
-    let snapshot = try await bridge.load(text, id: id, directory: url?.deletingLastPathComponent(), options: EditorOptions.engine)
+  private func show(_ text: String, at url: URL?, state: String? = nil) async throws {
+    let snapshot = try await load(text, at: url, state: state)
     self.url = url
     savedText = text
     didShowSaved(snapshot)
@@ -84,6 +227,7 @@ struct Notice: Equatable {
     format = document.format
     fingerprint = document.fingerprint
     isMissing = false
+    conflict = nil
     notice = nil
     if document.usedFallbackEncoding {
       notice = Notice(text: "The text encoding couldn’t be recognized, so some characters may look wrong. Saving won’t damage them.")
@@ -109,9 +253,10 @@ struct Notice: Equatable {
   private func write(to destination: URL?, overwriting: Bool) async throws {
     guard let target = destination ?? url else { throw CocoaError(.fileNoSuchFile) }
     let isSameFile = target == url
+    if waking != nil || isUnread { try await waitUntilAwake() }
     let format = format
     let changesBefore = changeCount
-    let snapshot = try await bridge.snapshot(id: id)
+    let snapshot = try await bridge?.snapshot(id: id) ?? EditorSnapshot(markdown: latestMarkdown, words: words)
     let text = snapshot.markdown.hasSameBytes(as: savedMarkdown) ? savedText : snapshot.markdown
     let written = try await files.save(
       format.trailingNewline.apply(to: text), to: target, format: format,
@@ -124,10 +269,14 @@ struct Notice: Equatable {
     savedFormat = format
     words = snapshot.words
     notice = nil
+    conflict = nil
     isMissing = false
     isPreview = false
     hasTextChanges = changeCount != changesBefore
-    if hasTextChanges { scheduleRefresh() }
+    if hasTextChanges {
+      scheduleRefresh()
+      scheduleAutosave()
+    }
     if !isSameFile { fileDidMove(to: target) }
   }
 
@@ -142,7 +291,7 @@ struct Notice: Equatable {
   /// The same document now lives somewhere else.
   func fileDidMove(to url: URL) {
     self.url = url
-    bridge.setDirectory(url.deletingLastPathComponent())
+    bridge?.setDirectory(url.deletingLastPathComponent())
     watchFile()
   }
 
@@ -150,7 +299,7 @@ struct Notice: Equatable {
   /// clean again.
   func refreshEditedState() async {
     let changesBefore = changeCount
-    guard let snapshot = try? await bridge.snapshot(id: id) else { return }
+    guard isAwake, let snapshot = try? await bridge?.snapshot(id: id) else { return }
     latestMarkdown = snapshot.markdown
     words = snapshot.words
     if changeCount == changesBefore { hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown) }
@@ -159,12 +308,46 @@ struct Notice: Equatable {
 
   func dismissNotice() { notice = nil }
 
+  /// Waits for a pause in the typing, but not for long: this text is what a crash leaves.
   private func scheduleRefresh() {
+    let deadline = refreshDeadline ?? .now + .seconds(2)
+    refreshDeadline = deadline
     refresh?.cancel()
     refresh = Task { [weak self] in
-      do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+      do { try await Task.sleep(until: min(.now + .milliseconds(400), deadline)) } catch { return }
+      self?.refreshDeadline = nil
       await self?.refreshEditedState()
     }
+  }
+
+  // MARK: Saving automatically
+
+  func scheduleAutosave() {
+    autosave?.cancel()
+    guard EditorOptions.autosaves, isEdited, url != nil else { return }
+    autosave = Task { [weak self] in
+      do { try await Task.sleep(for: EditorOptions.autosaveDelay) } catch { return }
+      await self?.autosaveNow()
+    }
+  }
+
+  /// Saves if nothing needs a decision by the user first.
+  func autosaveNow() async {
+    guard EditorOptions.autosaves, url != nil, !isReadOnly, !isMissing, conflict == nil else { return }
+    await refreshEditedState()
+    guard isEdited else { return }
+    do { try await save() } catch DocumentFileError.changedOnDisk { scheduleDiskCheck() } catch {
+      notice = Notice(text: "“\(title)” couldn’t be saved automatically. \(error.localizedDescription)")
+    }
+  }
+
+  // MARK: Reading mode
+
+  func setReadOnly(_ isOn: Bool) {
+    guard isOn != isReadOnly else { return }
+    isReadOnly = isOn
+    bridge?.setReadOnly(isOn)
+    if !isOn { scheduleAutosave() }
   }
 
   // MARK: Changes by other apps
@@ -198,10 +381,12 @@ struct Notice: Equatable {
     }
     guard self.url == url else { return }
     if document.fingerprint == fingerprint {
-      if isMissing || notice?.action == .reload { notice = nil }
+      if isMissing || conflict != nil { notice = nil }
       isMissing = false
+      conflict = nil
       return
     }
+    _ = try? await waking?.value
     await refreshEditedState()
     guard self.url == url, document.fingerprint != fingerprint else { return }
     if hasTextChanges, document.text.hasSameBytes(as: latestMarkdown) {
@@ -209,26 +394,42 @@ struct Notice: Equatable {
       hasTextChanges = false
       accept(document)
     } else if hasTextChanges || format != savedFormat {
-      offerReload()
-    } else {
+      offerChoice(document)
+    } else if isAwake {
       await show(document, expecting: latestMarkdown)
     }
+    // A sleeping document without changes compares again when it wakes.
   }
 
-  private func offerReload() {
-    notice = Notice(text: "Another app changed this file, and you have unsaved changes.", action: .reload)
+  private func offerChoice(_ document: LoadedDocument) {
+    guard conflict != document.fingerprint else { return }
+    conflict = document.fingerprint
+    notice = Notice(text: "Another app changed this file, and you have unsaved changes.", action: .resolveConflict)
+  }
+
+  /// The next save replaces the version on disk.
+  func keepOwnVersion() {
+    guard let conflict else { return }
+    fingerprint = conflict
+    self.conflict = nil
+    notice = nil
+    hasTextChanges = true
+    // Text equal to the old saved version is still different from what is on disk now.
+    savedMarkdown = "\0"
+    scheduleAutosave()
   }
 
   private func show(_ document: LoadedDocument, expecting expected: String?) async {
     // Text typed in the meantime makes the engine refuse, so it can't be lost.
-    guard let snapshot = try? await bridge.reload(document.text, id: id, expecting: expected) else { return offerReload() }
+    guard let snapshot = try? await bridge?.reload(document.text, id: id, expecting: expected) else { return offerChoice(document) }
     didShowSaved(snapshot)
     accept(document)
   }
 
-  /// Replaces the document with the version on disk, and discards unsaved changes.
+  /// Replaces the document with the version on disk. Undo brings the unsaved changes back.
   func revertToDisk() async throws {
     guard let url else { return }
+    try await waitUntilAwake()
     await show(try await files.load(url, options: EditorOptions.loading), expecting: nil)
   }
 }
@@ -241,12 +442,14 @@ extension DocumentModel: EditorBridgeDelegate {
     hasTextChanges = true
     isPreview = false
     scheduleRefresh()
+    scheduleAutosave()
   }
 
   func editorDidCrash() {
-    let text = latestMarkdown
+    // Waking reports its own failure.
+    guard isAwake else { return }
     Task {
-      _ = try? await bridge.load(text, id: id, directory: url?.deletingLastPathComponent(), options: EditorOptions.engine)
+      _ = try? await load(latestMarkdown, at: url, state: nil)
       await refreshEditedState()
       notice = Notice(text: "The editor restarted after a problem. Check your last few words.")
     }

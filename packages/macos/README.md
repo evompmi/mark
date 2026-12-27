@@ -26,3 +26,5 @@ Rules to keep:
 - Don't use SwiftUI's `reorderable` for tabs. It never releases closed documents (macOS 27.3).
 - WebKit doesn't draw while the window is completely covered, so a screenshot of a covered window shows an empty editor.
 - `rg` comes from the `@vscode/ripgrep` package in `../editor-host` and is copied into the app when it is built.
+- A document can exist without an editor (`DocumentModel.bridge` is `nil`). Use `waitUntilAwake()` before talking to the page.
+- To try session restore without touching your own session, start the app with `--args -sessionFile <path>`.
