@@ -53,13 +53,15 @@ extension AppTests {
   @Test func wakingKeepsTheScrollPosition() async throws {
     _ = try await open(long)
     let tab = model
-    _ = try await js("document.querySelector('#scroller').scrollTop = 900")
+    let scrolled = try await js("const s = document.querySelector('#scroller'); s.scrollTop = 900; return s.scrollTop") as? Int
+    #expect(scrolled == 900)
     try await controller.openEmptyTab()
     await AppDelegate.shared.sleepUnusedDocuments(keeping: 0)
     controller.select(tab)
     try await tab.waitUntilAwake()
     try await Task.sleep(for: .milliseconds(300))
-    #expect(try await js("return document.querySelector('#scroller').scrollTop") as? Int == 900)
+    let restored = try await js("return document.querySelector('#scroller').scrollTop") as? Int
+    #expect(restored == 900)
   }
 
   @Test func savesASleepingDocument() async throws {

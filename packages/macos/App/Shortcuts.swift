@@ -142,11 +142,15 @@ enum Shortcuts {
 
   static func apply() {
     for entry in entries {
+      let copies = entry.item.menu?.items.filter { $0 !== entry.item && $0.identifier == entry.item.identifier } ?? []
       let shortcut = shortcut(for: entry.id)
-      entry.item.keyEquivalentModifierMask = shortcut?.modifiers ?? []
       // AppKit expects this character for Shift and Tab.
       let isBacktab = shortcut?.key == "\t" && shortcut?.modifiers.contains(.shift) == true
-      entry.item.keyEquivalent = isBacktab ? "\u{19}" : shortcut?.key ?? ""
+      // The system adds a hidden copy of Enter Full Screen, which would keep the old shortcut.
+      for item in [entry.item] + copies {
+        item.keyEquivalentModifierMask = shortcut?.modifiers ?? []
+        item.keyEquivalent = isBacktab ? "\u{19}" : shortcut?.key ?? ""
+      }
     }
   }
 }

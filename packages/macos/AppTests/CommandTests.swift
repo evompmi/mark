@@ -62,6 +62,19 @@ extension AppTests {
     #expect(!Shortcuts.isCustom("format.superscript"))
   }
 
+  /// The system adds one of Enter Full Screen, which reacts to its shortcut too.
+  @Test func hiddenCopiesFollowTheChosenShortcut() async throws {
+    let original = try item("window.toggle-full-screen")
+    let copy = original.copy() as! NSMenuItem
+    copy.isHidden = true
+    original.menu?.addItem(copy)
+    defer { copy.menu?.removeItem(copy) }
+    await use(["window.toggle-full-screen": "Command+Control+K"])
+    #expect(copy.keyEquivalent == "k")
+    await use([:])
+    #expect(copy.keyEquivalent == "f" && original.keyEquivalent == "f")
+  }
+
   @Test func findsShortcutsInTheSettings() {
     #expect(ShortcutsView.entries(matching: "format bold").map(\.id) == ["format.strong"])
     #expect(ShortcutsView.entries(matching: "⌥⌘S").map(\.id) == ["view.source-code-mode"])

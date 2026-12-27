@@ -172,8 +172,10 @@ extension AppTests {
         if let submenu = item.submenu { visit(submenu) }
         guard !item.keyEquivalent.isEmpty else { continue }
         let key = "\(item.keyEquivalentModifierMask.rawValue) \(item.keyEquivalent)"
-        #expect(seen[key] == nil, "\(item.title) and \(seen[key] ?? "") share a shortcut")
-        seen[key] = item.title
+        // The system adds hidden copies of some commands.
+        let command = item.identifier?.rawValue ?? item.title
+        #expect(seen[key] == nil || seen[key] == command, "\(command) and \(seen[key] ?? "") share a shortcut")
+        seen[key] = command
       }
     }
     visit(NSApp.mainMenu!)
