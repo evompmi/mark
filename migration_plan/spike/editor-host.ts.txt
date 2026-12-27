@@ -1,0 +1,16 @@
+import * as M from '@muyajs/core';
+const call = (name: string, args: unknown = null) => (window as any).webkit.messageHandlers.host.postMessage({ name, args });
+const plugins = ['EmojiSelector','FootnoteTool','InlineFormatToolbar','ImageToolBar','ImageResizeBar','CodeBlockLanguageSelector','ParagraphFrontButton','ParagraphFrontMenu','TableChessboard','TableColumnToolbar','ParagraphQuickInsertMenu','TableDragBar','TableRowColumMenu','PreviewToolBar'];
+window.addEventListener('error', e => call('error', String(e.message)));
+window.addEventListener('unhandledrejection', e => call('error', String(e.reason)));
+for (const p of plugins) (M as any).Muya.use((M as any)[p]);
+const muya = new (M as any).Muya(document.querySelector('#editor'), {
+  markdown: '', footnote: true, texMathDollars: true, githubAlerts: true,
+  clipboardText: () => call('clipboardText'),
+  imageAction: (s: unknown) => call('imageAction', s),
+});
+muya.locale((M as any).en); muya.init();
+(window as any).muya = muya; (window as any).hostCall = call;
+let n = 0; muya.on('json-change', () => { n++; (window as any).changes = n; });
+muya.on('selection-change', () => { (window as any).selChanges = ((window as any).selChanges || 0) + 1; });
+call('ready', performance.now());
