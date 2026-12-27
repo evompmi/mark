@@ -7,6 +7,46 @@ public struct SavedSession: Codable, Equatable, Sendable {
   public var windows: [SavedWindow]
 
   public init(windows: [SavedWindow]) { self.windows = windows }
+
+  /// What to open at launch. Unsaved text always comes back, whatever the user prefers.
+  public func applying(_ options: RestoreOptions) -> SavedSession {
+    var windows = windows
+    switch options.action {
+    case .restoreAll: break
+    case .restoreLastWindow:
+      windows = windows.enumerated().compactMap { index, window in
+        index == windows.count - 1 ? window : window.keeping { $0.draft != nil }
+      }
+    case .openLastFolder:
+      let last = windows.lastIndex { !$0.folders.isEmpty }
+      windows = windows.enumerated().compactMap { index, window in
+        index == last ? window : window.keeping { $0.draft != nil }
+      }
+    case .blank, .folder: windows = windows.compactMap { $0.keeping { $0.draft != nil } }
+    }
+    for index in windows.indices {
+      if !options.tabs { windows[index].tabs.removeAll { $0.draft == nil } }
+      if !options.positions { for tab in windows[index].tabs.indices { windows[index].tabs[tab].view = nil } }
+      if !options.layout {
+        windows[index].frame = .zero
+        windows[index].expandedFolders = windows[index].folders
+        windows[index].outlineWidth = nil
+        if windows[index].folders.isEmpty { windows[index].sidebarWidth = nil }
+      }
+    }
+    return SavedSession(windows: windows.filter { !$0.tabs.isEmpty || !$0.folders.isEmpty })
+  }
+}
+
+public struct RestoreOptions: Equatable, Sendable {
+  public enum Action: String, Sendable { case restoreAll, restoreLastWindow, openLastFolder, folder, blank }
+
+  public var action = Action.restoreAll
+  public var layout = true
+  public var tabs = true
+  public var positions = true
+
+  public init() {}
 }
 
 public struct SavedWindow: Codable, Equatable, Sendable {
@@ -19,8 +59,19 @@ public struct SavedWindow: Codable, Equatable, Sendable {
   public var sidebarWidth: Double?
   public var outlineWidth: Double?
   public var showsTabBar = true
+  // Added later: these must stay optional, or older session files can't be read.
+  public var isTypewriter: Bool?
+  public var isFocused: Bool?
 
   public init(frame: CGRect) { self.frame = frame }
+
+  /// The window with only some of its tabs and no folders, or `nil` if no tab is left.
+  fileprivate func keeping(_ isKept: (SavedTab) -> Bool) -> SavedWindow? {
+    var window = self
+    window.tabs = tabs.filter(isKept)
+    window.folders = []
+    return window.tabs.isEmpty ? nil : window
+  }
 }
 
 public struct SavedTab: Codable, Equatable, Sendable {

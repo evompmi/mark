@@ -4,7 +4,7 @@ import Observation
 
 /// What one window shows: its tabs, folders and panels.
 @Observable final class Workspace {
-  enum Pane: String, CaseIterable { case files, search }
+  enum Pane: String, CaseIterable { case files, search, outline }
 
   private(set) var tabs: [DocumentModel] = []
   private(set) var current: DocumentModel? { didSet { if current !== oldValue { onSelect(current) } } }
@@ -12,7 +12,8 @@ import Observation
   @ObservationIgnored var onSelect: (DocumentModel?) -> Void = { _ in }
   var pane = Pane.files
   var showsTabBar = true
-  let folders = FolderTree(sort: EditorOptions.folderSort)
+  var modes = ViewModes() { didSet { tabs.forEach { $0.modes = modes } } }
+  let folders = FolderTree(rules: EditorOptions.folderRules)
   let find = FindModel()
   let folderSearch = FolderSearch()
 
@@ -40,6 +41,7 @@ import Observation
   /// Fills a new window with tabs from the last session.
   func restore(_ saved: [SavedTab], current id: UUID?) {
     tabs = saved.map { DocumentModel(files: files, restoring: $0) }
+    tabs.forEach { $0.modes = modes }
     if let tab = tabs.first(where: { $0.id == id }) ?? tabs.first { select(tab) }
   }
 
@@ -81,6 +83,7 @@ import Observation
   }
 
   private func insert(_ tab: DocumentModel) {
+    tab.modes = modes
     // An unused empty tab, or the previous preview, makes way for the new one.
     let replaced = current?.isBlank == true && tab.url != nil ? current : tab.isPreview ? tabs.first { $0.isPreview } : nil
     if let index = tabs.firstIndex(where: { $0 === replaced }) {

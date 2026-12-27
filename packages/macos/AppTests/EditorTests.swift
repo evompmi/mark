@@ -5,6 +5,7 @@ import WebKit
 
 @testable import MarkTextNative
 
+extension AppTests {
 @MainActor @Suite(.serialized) final class EditorTests: AppTestCase {
   // MARK: Saving
 
@@ -189,4 +190,5 @@ import WebKit
     #expect(path.hasSuffix(".png"))
     #expect(try ImageStore.store("/tmp/a.png") == "/tmp/a.png")
   }
+}
 }

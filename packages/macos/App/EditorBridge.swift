@@ -76,6 +76,9 @@ final class EditorBridge: NSObject {
     return bridge
   }
 
+  /// Keeps the editor that waits for the next document up to date with the settings.
+  static func settingsDidChange() { spare?.appearance = EditorOptions.appearance(ViewModes()) }
+
   private var isReady = false
   private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -89,7 +92,7 @@ final class EditorBridge: NSObject {
     configuration.userContentController.addScriptMessageHandler(WeakMessageHandler(self), contentWorld: .page, name: "host")
     webView.navigationDelegate = self
     webView.isInspectable = true
-    webView.underPageBackgroundColor = .textBackgroundColor
+    webView.underPageBackgroundColor = ThemeModel.shared.current.background
     webView.load(URLRequest(url: EditorAssetScheme.page))
   }
 
@@ -164,9 +167,23 @@ final class EditorBridge: NSObject {
     SearchState(try? await call("return window.host.\(function)", arguments))
   }
 
+  /// Kept, because a page that restarts needs it again.
+  var appearance: [String: Any] = EditorOptions.appearance(ViewModes()) {
+    didSet {
+      webView.underPageBackgroundColor = ThemeModel.shared.current.background
+      webView.pageZoom = EditorOptions.zoom
+      if isReady { send("window.host.setAppearance(value)", appearance) }
+    }
+  }
+
   func setDirectory(_ directory: URL) { send("window.host.setDirectory(value)", directory.path) }
   func setReadOnly(_ isReadOnly: Bool) { send("window.host.setReadOnly(value)", isReadOnly) }
-  func setOptions(_ options: [String: Any]) { send("window.host.setOptions(value)", options) }
+  /// Returns the document as written just before and just after the change.
+  func setOptions(_ options: [String: Any], id: UUID) async throws -> (before: String, after: EditorSnapshot) {
+    let reply = try await call("return window.host.setOptions(value)", ["value": options]) as? [String: Any]
+    guard let before = reply?["before"] as? String else { throw EditorError.notResponding }
+    return (before, try snapshot(from: reply?["after"], id: id))
+  }
   func undo() { send("window.host.undo()") }
   func redo() { send("window.host.redo()") }
   func selectAll() { send("window.host.selectAll()") }
@@ -218,6 +235,7 @@ extension EditorBridge: WKScriptMessageHandlerWithReply {
     switch name {
     case "ready":
       isReady = true
+      send("window.host.setAppearance(value)", appearance)
       webView.keysSent = 0
       readyWaiters.forEach { $0.resume() }
       readyWaiters = []

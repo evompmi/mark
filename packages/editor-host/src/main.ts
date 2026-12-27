@@ -22,13 +22,12 @@ import {
   type TState,
   wordCount
 } from '@muyajs/core'
-import darkTheme from '../../desktop/src/renderer/src/assets/themes/dark.theme.css?inline'
-import darkCode from '../../desktop/src/renderer/src/assets/themes/prismjs/dark.theme.css?inline'
 import { findActiveHeadingSlug } from '../../desktop/src/renderer/src/util/findActiveHeading'
 import {
   getTocHeadingScrollTop,
   TOP_LEVEL_HEADINGS_SELECTOR
 } from '../../desktop/src/renderer/src/util/tocNavigation'
+import { type Appearance, applyStyles, themeOptions } from './appearance'
 import { type Heading, request, type SearchState } from './bridge'
 import './style.css'
 
@@ -87,10 +86,6 @@ window.addEventListener('unhandledrejection', (event) => {
 
 window.LOCAL_FILE_BASE = 'marktext-file://local'
 
-const darkStyle = document.createElement('style')
-darkStyle.media = '(prefers-color-scheme: dark)'
-darkStyle.textContent = darkTheme + darkCode
-
 const imageAction = ({ src }: { src: string }) => request('storeImage', { src })
 const openLink = (href: string | null | undefined) => {
   if (href) void request('openLink', { href })
@@ -130,6 +125,7 @@ Muya.use(TableRowColumMenu)
 
 let muya: Muya | null = null
 let documentId = ''
+let appearance: Appearance | null = null
 // Loading a document also reports changes, and those are not the user's.
 let isLoading = false
 
@@ -193,12 +189,27 @@ const CARET_MARGIN = 100
 // Finding text selects it, and scrolls by its own rules.
 let isSearching = false
 
+/** Where typewriter mode keeps the line being written, in pixels from the top. */
+const TYPEWRITER_LINE = 320
+
 const followCaret = (y: number) => {
+  if (appearance?.typewriter && !muya?.isReadOnly) {
+    // Smaller corrections would make the text shake.
+    if (Math.abs(y - TYPEWRITER_LINE) > 2) {
+      scrollTo(scroller.scrollTop + y - TYPEWRITER_LINE)
+    }
+    return
+  }
   if (scroller.clientHeight - y < CARET_MARGIN) {
     scroller.scrollTop += y - (scroller.clientHeight - CARET_MARGIN)
   } else if (y < CARET_MARGIN) {
     scroller.scrollTop += y - CARET_MARGIN
   }
+}
+
+const scrollTo = (top: number) => {
+  // Animations don't run while the window is covered.
+  scroller.scrollTo({ top, behavior: document.hidden ? 'auto' : 'smooth' })
 }
 
 const scrollToCenter = (element: Element) => {
@@ -257,12 +268,38 @@ const restoreView = (editor: Muya, { selection, folds, scrollTop }: ViewState) =
   scroller.scrollTop = scrollTop
 }
 
-const isDark = window.matchMedia('(prefers-color-scheme: dark)')
-const themeOptions = (): Partial<IMuyaOptions> => ({
-  mermaidTheme: isDark.matches ? 'dark' : 'default',
-  vegaTheme: isDark.matches ? 'dark' : 'latimes'
-})
-isDark.addEventListener('change', () => muya?.setOptions(themeOptions(), true))
+// MARK: Appearance
+
+/** Draws the document again. That can report changes, which are not the user's. */
+const redraw = (editor: Muya, options: Partial<IMuyaOptions>) => {
+  editor.flush()
+  const wasLoading = isLoading
+  isLoading = true
+  try {
+    editor.setOptions(options, true)
+    editor.flush()
+  } finally {
+    isLoading = wasLoading
+  }
+}
+
+const applyAppearance = (next: Appearance) => {
+  const previous = appearance
+  appearance = next
+  applyStyles(next)
+  scroller.dir = next.textDirection
+  if (!muya) return
+  muya.setFocusMode(next.focusMode)
+  const options = themeOptions(next)
+  if (!previous || JSON.stringify(options) !== JSON.stringify(themeOptions(previous))) {
+    // Diagrams are drawn in the theme's colours.
+    redraw(muya, options)
+  }
+  if (next.typewriter && !previous?.typewriter) {
+    const selection = document.getSelection()
+    if (selection?.rangeCount) followCaret(selection.getRangeAt(0).getBoundingClientRect().top)
+  }
+}
 
 const createEditor = (payload: DocumentPayload, blocks?: TState[]) => {
   muya?.destroy()
@@ -270,7 +307,7 @@ const createEditor = (payload: DocumentPayload, blocks?: TState[]) => {
   scroller.replaceChildren(element)
   const editor = new Muya(element, {
     ...payload.options,
-    ...themeOptions(),
+    ...(appearance && { ...themeOptions(appearance), focusMode: appearance.focusMode }),
     markdown: payload.markdown,
     json: blocks,
     locale: en,
@@ -385,11 +422,7 @@ const host = {
     const element = headingElements()[headings.findIndex((heading) => heading.id === id)]
     if (!element) return
     muya?.revealElement(element)
-    scroller.scrollTo({
-      top: getTocHeadingScrollTop(scroller, element),
-      // Animations don't run while the window is covered.
-      behavior: document.hidden ? 'auto' : 'smooth'
-    })
+    scrollTo(getTocHeadingScrollTop(scroller, element))
   },
 
   selectedText: () => muya?.getSearchSelection() ?? '',
@@ -430,9 +463,17 @@ const host = {
     muya?.invalidateImageCache()
   },
 
-  setOptions(options: Partial<IMuyaOptions>) {
-    muya?.setOptions(options, true)
+  setAppearance: applyAppearance,
+
+  /**
+   * Some options change how the document is written. Returns it from just before and just after,
+   * so that nothing typed can fall in between.
+   */
+  setOptions(options: Partial<IMuyaOptions>): { before: string; after: Snapshot } {
+    const before = snapshot().markdown
+    if (muya) redraw(muya, options)
     scheduleOutline()
+    return { before, after: snapshot() }
   },
 
   undo() {
@@ -474,5 +515,4 @@ const host = {
 }
 
 window.host = host
-document.head.append(darkStyle)
 void request('ready', null)

@@ -7,7 +7,9 @@ import Testing
   let folder = try! TemporaryFolder()
 
   private func names(_ sort: FolderSort = FolderSort()) throws -> [String] {
-    try FolderListing.entries(in: folder.url, sort: sort).map(\.name)
+    var rules = FolderRules()
+    rules.sort = sort
+    return try FolderListing.entries(in: folder.url, rules: rules).map(\.name)
   }
 
   private func makeFolder(_ name: String) throws -> URL {

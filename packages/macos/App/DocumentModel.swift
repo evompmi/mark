@@ -31,6 +31,7 @@ struct Notice: Equatable {
   private(set) var isReadOnly = false
   /// Increases when `latestMarkdown` changes.
   private(set) var textVersion = 0
+  @ObservationIgnored var modes = ViewModes() { didSet { if modes != oldValue { applyAppearance() } } }
   var search = SearchState()
   /// Opened by a single click in the sidebar. The next preview replaces it unless it is edited.
   var isPreview = false
@@ -100,7 +101,23 @@ struct Notice: Equatable {
   /// A new tab that nobody has used yet.
   var isBlank: Bool { url == nil && !isEdited && savedText.isEmpty }
 
-  func startEmpty() async throws { try await show("", at: nil) }
+  func startEmpty() async throws {
+    savedFormat = EditorOptions.newDocument
+    format = savedFormat
+    try await show("", at: nil)
+  }
+
+  // MARK: Settings
+
+  func applyAppearance() { bridge?.appearance = EditorOptions.appearance(modes) }
+
+  /// Some options change how the engine writes Markdown. That alone isn't an edit.
+  func apply(_ options: [String: Any]) async {
+    _ = try? await waking?.value
+    guard isAwake, let (before, after) = try? await bridge?.setOptions(options, id: id) else { return }
+    if before.hasSameBytes(as: savedMarkdown) { savedMarkdown = after.markdown }
+    await refreshEditedState()
+  }
 
   // MARK: Sleeping
 
@@ -110,6 +127,7 @@ struct Notice: Equatable {
     if let bridge { return bridge }
     let new = EditorBridge.make()
     new.delegate = self
+    new.appearance = EditorOptions.appearance(modes)
     new.webView.openDocuments = { [weak self] in self?.onOpenDocuments($0) }
     bridge = new
     return new
@@ -142,7 +160,8 @@ struct Notice: Equatable {
           let snapshot = try await load(latestMarkdown, at: url, state: full ?? view)
           latestMarkdown = snapshot.markdown
           words = snapshot.words
-          hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown)
+          // The engine's options can have changed since the document fell asleep.
+          if hasTextChanges { hasTextChanges = !snapshot.markdown.hasSameBytes(as: savedMarkdown) } else { savedMarkdown = snapshot.markdown }
         }
         self.sleep = nil
         watchFile()
@@ -201,6 +220,7 @@ struct Notice: Equatable {
 
   func open(_ url: URL) async throws {
     let document = try await files.load(url, options: EditorOptions.loading)
+    isReadOnly = EditorOptions.opensReadOnly && !document.text.isEmpty
     try await show(document.text, at: url)
     accept(document)
     watchFile()

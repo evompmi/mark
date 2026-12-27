@@ -5,6 +5,9 @@ import WebKit
 
 @testable import MarkTextNative
 
+/// One suite after another, because settings and sleeping documents concern every window.
+@Suite(.serialized) enum AppTests {}
+
 /// Runs the real app in a real window, behind other windows and without taking the keyboard.
 @MainActor class AppTestCase {
   let folder = FileManager.default.temporaryDirectory.appendingPathComponent("marktext-app-\(UUID().uuidString)")

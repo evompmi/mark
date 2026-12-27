@@ -10,11 +10,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// `nil` in tests, which must not replace the user's session.
   private(set) var session: SessionKeeper?
   private var pendingSleep: Task<Void, Never>?
+  private var pendingSettings: Task<Void, Never>?
+  private var appliedOptions: NSDictionary = [:]
+  private var appearanceObserver: NSKeyValueObservation?
 
   func applicationWillFinishLaunching(_ notification: Notification) {
-    UserDefaults.standard.register(defaults: EditorOptions.defaults.merging(["WebContinuousSpellCheckingEnabled": true]) { $1 })
+    UserDefaults.standard.register(defaults: Preferences.defaults.merging(["WebContinuousSpellCheckingEnabled": true]) { $1 })
     NSWindow.allowsAutomaticWindowTabbing = false
     NSApp.mainMenu = MainMenu.make(recentDocuments: recentMenu.menu)
+    ThemeModel.shared.current = Theme.chosen
+    appliedOptions = EditorOptions.engine as NSDictionary
+    Preferences.shared.onChange = { [weak self] in self?.scheduleSettings() }
+    appearanceObserver = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+      Task { @MainActor in self?.scheduleSettings() }
+    }
     // Before the system opens the files that the app was started with.
     if !isRunningTests { restoreSession() }
   }
@@ -26,6 +35,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidResignActive(_ notification: Notification) { session?.schedule() }
 
+  // MARK: Settings
+
+  @objc func showSettings(_ sender: Any?) { SettingsWindow.show() }
+
+  @objc func zoomIn(_ sender: Any?) { zoom(by: 0.125) }
+  @objc func zoomOut(_ sender: Any?) { zoom(by: -0.125) }
+  @objc func resetZoom(_ sender: Any?) { Preferences.shared["zoom"] = 1.0 }
+  private func zoom(by step: Double) { Preferences.shared["zoom"] = min(max(EditorOptions.zoom + step, 0.5), 2) }
+
+  /// Waits a little, because typing in a settings field changes it with every key.
+  private func scheduleSettings() {
+    pendingSettings?.cancel()
+    pendingSettings = Task {
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+      await applySettings()
+    }
+  }
+
+  func applySettings() async {
+    ThemeModel.shared.current = Theme.chosen
+    windows.forEach { $0.settingsDidChange() }
+    EditorBridge.settingsDidChange()
+    let options = EditorOptions.engine
+    let changes = options.filter { !($0.value as AnyObject).isEqual(appliedOptions[$0.key]) }
+    appliedOptions = options as NSDictionary
+    for tab in windows.flatMap(\.workspace.tabs) {
+      if !changes.isEmpty { await tab.apply(changes) }
+      tab.scheduleAutosave()
+    }
+  }
+
   // MARK: Session
 
   private func restoreSession() {
@@ -34,12 +74,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let file = UserDefaults.standard.string(forKey: "sessionFile").map { URL(filePath: $0) }
     let store = SessionStore(file: file ?? folder.appending(path: "Session.json"))
     do {
-      for saved in try store.load()?.windows ?? [] where !saved.tabs.isEmpty || !saved.folders.isEmpty {
+      for saved in try store.load()?.applying(EditorOptions.restoring).windows ?? [] {
         let controller = makeWindow()
         controller.restore(saved)
         controller.showWindow(nil)
       }
     } catch { Task { NSApp.presentError(error) } }
+    let folderToOpen = Preferences.shared.string("defaultDirectoryToOpen")
+    if EditorOptions.restoring.action == .folder, FileManager.default.fileExists(atPath: folderToOpen) {
+      addWindow().addFolder(URL(filePath: folderToOpen))
+    }
     session = SessionKeeper(store: store) { [weak self] in await self?.savedWindows(discarding: $0) ?? [] }
   }
 
@@ -108,11 +152,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var files: [URL] = []
     for url in urls {
       if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-        front.addFolder(url)
+        if Preferences.shared.bool("openFolderInNewWindow"), !front.isUnused { addWindow().addFolder(url) } else { front.addFolder(url) }
       } else if let owner = windows.first(where: { $0 !== front && $0.workspace.tab(for: url) != nil }) {
         owner.openFile(url, asPreview: false)
       } else {
-        files.append(url.standardizedFileURL)
+        if Preferences.shared.bool("openFilesInNewWindow"), !front.isUnused || !files.isEmpty {
+          addWindow().openFiles([url.standardizedFileURL])
+        } else {
+          files.append(url.standardizedFileURL)
+        }
       }
     }
     front.openFiles(files)
@@ -136,14 +184,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc func toggleSpelling(_ sender: Any?) {
-    let isOn = !UserDefaults.standard.bool(forKey: EditorOptions.spellingKey)
-    UserDefaults.standard.set(isOn, forKey: EditorOptions.spellingKey)
-    windows.flatMap(\.workspace.tabs).forEach { $0.bridge?.setOptions(["spellcheckEnabled": isOn]) }
+    Preferences.shared["spellcheckerEnabled"] = !Preferences.shared.bool("spellcheckerEnabled")
   }
 
   @objc func toggleAutosave(_ sender: Any?) {
-    UserDefaults.standard.set(!EditorOptions.autosaves, forKey: EditorOptions.autosaveKey)
-    windows.flatMap(\.workspace.tabs).forEach { $0.scheduleAutosave() }
+    Preferences.shared["autoSave"] = !EditorOptions.autosaves
   }
 
   // MARK: Quitting
@@ -169,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 extension AppDelegate: NSMenuItemValidation {
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     if item.action == #selector(toggleSpelling) {
-      item.state = UserDefaults.standard.bool(forKey: EditorOptions.spellingKey) ? .on : .off
+      item.state = Preferences.shared.bool("spellcheckerEnabled") ? .on : .off
     } else if item.action == #selector(toggleAutosave) {
       item.state = EditorOptions.autosaves ? .on : .off
     }

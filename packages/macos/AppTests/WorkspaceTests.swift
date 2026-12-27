@@ -4,6 +4,7 @@ import Testing
 
 @testable import MarkTextNative
 
+extension AppTests {
 @MainActor @Suite(.serialized) final class WorkspaceTests: AppTestCase {
   private var titles: [String] { workspace.tabs.map(\.title) }
 
@@ -25,7 +26,8 @@ import Testing
     controller.select(first)
     first.bridge!.undo()
     try await waitUntil("undo reaches only the first tab") { try await markdown() == "aaa\n" }
-    #expect(second.isEdited == false)
+    await second.refreshEditedState()
+    #expect(!second.isEdited)
     press("3")
     #expect(try await markdown() == "3aaa\n")
   }
@@ -370,4 +372,5 @@ import Testing
     controller.selectTab(try #require(item("Tab 2", in: NSApp.mainMenu!)))
     #expect(model.title == "b.md")
   }
+}
 }

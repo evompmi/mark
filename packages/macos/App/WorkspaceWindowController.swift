@@ -27,11 +27,11 @@ final class WorkspaceWindowController: NSWindowController {
     sidebar.minimumThickness = 200
     sidebar.maximumThickness = 480
     sidebar.isCollapsed = true
-    outline.viewController = hosting(OutlineView(workspace: workspace))
+    outline.viewController = hosting(OutlineView(workspace: workspace).frame(maxWidth: .infinity, maxHeight: .infinity).themeBackground(\.sidebar))
     outline.minimumThickness = 180
     outline.maximumThickness = 420
     outline.isCollapsed = true
-    let content = NSSplitViewItem(viewController: hosting(WorkspaceView(workspace: workspace, editor: editor, actions: self)))
+    let content = NSSplitViewItem(viewController: hosting(WorkspaceView(workspace: workspace, editor: editor, actions: self).themeBackground(\.background)))
     content.minimumThickness = 420
     split.splitViewItems = [sidebar, content, outline]
 
@@ -54,6 +54,7 @@ final class WorkspaceWindowController: NSWindowController {
       editor.show($0?.bridge?.webView)
       AppDelegate.shared.scheduleSleep()
     }
+    settingsDidChange()
     trackTitle()
     trackSession()
   }
@@ -66,6 +67,9 @@ final class WorkspaceWindowController: NSWindowController {
     controller.sizingOptions = []
     return controller
   }
+
+  /// Shows nothing yet, so it can take a file or folder that asks for its own window.
+  var isUnused: Bool { workspace.folders.roots.isEmpty && workspace.tabs.allSatisfy(\.isBlank) }
 
   func focusEditor() { workspace.current?.bridge?.webView.focus() }
 
@@ -80,12 +84,24 @@ final class WorkspaceWindowController: NSWindowController {
     }
   }
 
+  /// Applies the settings that concern the window itself.
+  func settingsDidChange() {
+    window?.appearance = NSAppearance(named: ThemeModel.shared.current.isDark ? .darkAqua : .aqua)
+    workspace.folders.rules = EditorOptions.folderRules
+    workspace.tabs.forEach { $0.applyAppearance() }
+    if EditorOptions.showsOutlineInSidebar {
+      outline.isCollapsed = true
+    } else if workspace.pane == .outline {
+      workspace.pane = .files
+    }
+  }
+
   // MARK: Session
 
   private func trackSession() {
     withObservationTracking {
       for tab in workspace.tabs { _ = (tab.url, tab.textVersion, tab.isEdited, tab.format, tab.isPreview, tab.isReadOnly) }
-      _ = (workspace.current?.id, workspace.showsTabBar, workspace.folders.roots.count)
+      _ = (workspace.current?.id, workspace.showsTabBar, workspace.modes, workspace.folders.roots.count)
     } onChange: { [weak self] in
       Task { @MainActor in
         AppDelegate.shared.session?.schedule()
@@ -106,6 +122,8 @@ final class WorkspaceWindowController: NSWindowController {
     saved.sidebarWidth = width(sidebar)
     saved.outlineWidth = width(outline)
     saved.showsTabBar = workspace.showsTabBar
+    saved.isFocused = workspace.modes.isFocused
+    saved.isTypewriter = workspace.modes.isTypewriter
     return saved
   }
 
@@ -115,8 +133,9 @@ final class WorkspaceWindowController: NSWindowController {
     saved.folders.filter(exists).forEach(workspace.folders.add)
     folderOutline.expandedFolders = saved.expandedFolders
     workspace.showsTabBar = saved.showsTabBar
+    workspace.modes = ViewModes(isFocused: saved.isFocused ?? false, isTypewriter: saved.isTypewriter ?? false)
     sidebar.isCollapsed = saved.sidebarWidth == nil
-    outline.isCollapsed = saved.outlineWidth == nil
+    outline.isCollapsed = saved.outlineWidth == nil || EditorOptions.showsOutlineInSidebar
     split.view.layoutSubtreeIfNeeded()
     if let width = saved.sidebarWidth { split.splitView.setPosition(width, ofDividerAt: 0) }
     if let width = saved.outlineWidth { split.splitView.setPosition(split.view.bounds.width - width, ofDividerAt: 1) }
@@ -546,7 +565,14 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     if let tab = workspace.current { tab.setReadOnly(!tab.isReadOnly) }
   }
   @objc func toggleSidebarPane(_ sender: Any?) { sidebar.animator().isCollapsed.toggle() }
-  @objc func toggleOutline(_ sender: Any?) { outline.animator().isCollapsed.toggle() }
+  @objc func toggleOutline(_ sender: Any?) {
+    guard EditorOptions.showsOutlineInSidebar else { return outline.animator().isCollapsed.toggle() }
+    let isShowing = isOutlineVisible
+    workspace.pane = .outline
+    sidebar.animator().isCollapsed = isShowing
+  }
+  @objc func toggleFocusMode(_ sender: Any?) { workspace.modes.isFocused.toggle() }
+  @objc func toggleTypewriterMode(_ sender: Any?) { workspace.modes.isTypewriter.toggle() }
   @objc func toggleTabBar(_ sender: Any?) { workspace.showsTabBar.toggle() }
   @objc func selectNextTab(_ sender: Any?) { selectNeighbor(1) }
   @objc func selectPreviousTab(_ sender: Any?) { selectNeighbor(-1) }
@@ -557,12 +583,17 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     focusEditor()
   }
 
+  private var isOutlineVisible: Bool {
+    EditorOptions.showsOutlineInSidebar ? !sidebar.isCollapsed && workspace.pane == .outline : !outline.isCollapsed
+  }
   private var canEdit: Bool { workspace.current?.isReadOnly == false }
 
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
     case #selector(toggleSidebarPane): item.title = sidebar.isCollapsed ? "Show Sidebar" : "Hide Sidebar"
-    case #selector(toggleOutline): item.title = outline.isCollapsed ? "Show Outline" : "Hide Outline"
+    case #selector(toggleOutline): item.title = isOutlineVisible ? "Hide Outline" : "Show Outline"
+    case #selector(toggleFocusMode): item.state = workspace.modes.isFocused ? .on : .off
+    case #selector(toggleTypewriterMode): item.state = workspace.modes.isTypewriter ? .on : .off
     case #selector(toggleTabBar): item.title = workspace.showsTabBar ? "Hide Tab Bar" : "Show Tab Bar"
     case #selector(toggleReadingMode): item.state = workspace.current?.isReadOnly == true ? .on : .off
     default: break

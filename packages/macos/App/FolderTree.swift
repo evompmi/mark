@@ -26,9 +26,11 @@ final class FolderNode {
   /// Called with the folder whose children changed, or `nil` when the list of roots did.
   @ObservationIgnored var onChange: (FolderNode?) -> Void = { _ in }
   @ObservationIgnored private var watchers: [ObjectIdentifier: PathWatcher] = [:]
-  @ObservationIgnored private let sort: FolderSort
+  @ObservationIgnored var rules: FolderRules {
+    didSet { if rules != oldValue { roots.forEach(readAgain) } }
+  }
 
-  init(sort: FolderSort) { self.sort = sort }
+  init(rules: FolderRules) { self.rules = rules }
 
   func add(_ folder: URL) {
     guard !roots.contains(where: { $0.url.isSameFile(as: folder) }) else { return }
@@ -85,10 +87,16 @@ final class FolderNode {
     for node in changed.values where read(node) { onChange(node) }
   }
 
+  private func readAgain(_ node: FolderNode) {
+    guard node.children != nil else { return }
+    if read(node) { onChange(node) }
+    node.children?.forEach(readAgain)
+  }
+
   /// Returns whether anything changed.
   @discardableResult
   private func read(_ node: FolderNode) -> Bool {
-    let entries = (try? FolderListing.entries(in: node.url, sort: sort)) ?? []
+    let entries = (try? FolderListing.entries(in: node.url, rules: rules)) ?? []
     let old = node.children ?? []
     let known = Dictionary(old.map { ($0.url.path, $0) }) { first, _ in first }
     let new = entries.map { entry in

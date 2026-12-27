@@ -21,6 +21,8 @@ enum MainMenu {
     let menu = NSMenu(title: name)
     menu.add("About \(name)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
     menu.addItem(.separator())
+    menu.add("Settings…", #selector(AppDelegate.showSettings(_:)), ",")
+    menu.addItem(.separator())
     let services = NSMenu(title: "Services")
     menu.add(services)
     NSApp.servicesMenu = services
@@ -140,10 +142,17 @@ enum MainMenu {
   private static var viewMenu: NSMenu {
     let menu = NSMenu(title: "View")
     menu.add("Reading Mode", #selector(WorkspaceWindowController.toggleReadingMode(_:)), "r", [.command, .control])
+    menu.add("Focus Mode", #selector(WorkspaceWindowController.toggleFocusMode(_:)), "j", [.command, .shift])
+    menu.add("Typewriter Mode", #selector(WorkspaceWindowController.toggleTypewriterMode(_:)), "t", [.command, .option])
     menu.addItem(.separator())
     menu.add("Show Sidebar", #selector(WorkspaceWindowController.toggleSidebarPane(_:)), "j")
     menu.add("Show Outline", #selector(WorkspaceWindowController.toggleOutline(_:)), "k")
     menu.add("Hide Tab Bar", #selector(WorkspaceWindowController.toggleTabBar(_:)), "b", [.command, .option])
+    menu.addItem(.separator())
+    // Without shortcuts, because the usual ones change the heading level.
+    menu.add("Zoom In", #selector(AppDelegate.zoomIn(_:)))
+    menu.add("Zoom Out", #selector(AppDelegate.zoomOut(_:)))
+    menu.add("Actual Size", #selector(AppDelegate.resetZoom(_:)))
     menu.addItem(.separator())
     menu.add("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
     return menu

@@ -11,6 +11,7 @@ struct SidebarView: View {
       Picker("Sidebar", selection: $workspace.pane) {
         Label("Files", systemImage: "folder").tag(Workspace.Pane.files)
         Label("Search", systemImage: "magnifyingglass").tag(Workspace.Pane.search)
+        if EditorOptions.showsOutlineInSidebar { Label("Outline", systemImage: "list.bullet.indent").tag(Workspace.Pane.outline) }
       }
       .pickerStyle(.segmented)
       .labelStyle(.iconOnly)
@@ -20,8 +21,11 @@ struct SidebarView: View {
       switch workspace.pane {
       case .files: FilesPane(workspace: workspace, folderOutline: folderOutline, actions: actions)
       case .search: SearchPane(search: workspace.folderSearch, hasFolders: !workspace.folders.roots.isEmpty, actions: actions)
+      case .outline: OutlineView(workspace: workspace).frame(maxHeight: .infinity)
       }
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .themeBackground(\.sidebar)
   }
 }
 
@@ -33,7 +37,7 @@ private struct FilesPane: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if !workspace.tabs.isEmpty {
+      if !workspace.tabs.isEmpty, Preferences.shared.bool("openedFilesInSidebar") {
         DisclosureGroup("Open Files", isExpanded: $showsOpenFiles) {
           ScrollView {
             VStack(spacing: 0) {
@@ -202,7 +206,7 @@ struct OutlineView: View {
               let isActive = heading.id == document.activeHeading
               Button { document.bridge?.reveal(heading: heading.id) } label: {
                 Text(heading.text.isEmpty ? "Untitled" : heading.text)
-                  .lineLimit(2)
+                  .lineLimit(Preferences.shared.bool("wordWrapInToc") ? nil : 1)
                   .fontWeight(isActive ? .semibold : .regular)
                   .foregroundStyle(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                   .padding(.leading, CGFloat(heading.level - top) * 14)

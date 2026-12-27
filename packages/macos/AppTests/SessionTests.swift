@@ -4,6 +4,7 @@ import Testing
 
 @testable import MarkTextNative
 
+extension AppTests {
 @MainActor @Suite(.serialized) final class SessionTests: AppTestCase {
   private let long = (1...200).map { "Paragraph \($0)\n" }.joined(separator: "\n")
 
@@ -169,8 +170,8 @@ import Testing
   @Test func savesAutomaticallyExceptInReadingMode() async throws {
     let defaults = UserDefaults.standard
     // Registered values aren't written to the user's preferences.
-    defaults.register(defaults: [EditorOptions.autosaveKey: true, EditorOptions.autosaveDelayKey: 100])
-    defer { defaults.register(defaults: EditorOptions.defaults) }
+    defaults.register(defaults: ["autoSave": true, "autoSaveDelay": 100])
+    defer { defaults.register(defaults: Preferences.defaults) }
     let url = try await open("text\n")
     try await type("auto ")
     try await waitUntil("saved") { try self.read(url) == "auto text\n" && !model.isEdited }
@@ -186,8 +187,8 @@ import Testing
 
   @Test func automaticSavingNeverReplacesAnotherVersion() async throws {
     let defaults = UserDefaults.standard
-    defaults.register(defaults: [EditorOptions.autosaveKey: true, EditorOptions.autosaveDelayKey: 100])
-    defer { defaults.register(defaults: EditorOptions.defaults) }
+    defaults.register(defaults: ["autoSave": true, "autoSaveDelay": 100])
+    defer { defaults.register(defaults: Preferences.defaults) }
     let url = try await open("base\n")
     try Data("theirs\n".utf8).write(to: url)
     try await type("my ")
@@ -223,4 +224,5 @@ import Testing
     await keeper.save()
     #expect(try store.load()?.windows.count == 2)
   }
+}
 }

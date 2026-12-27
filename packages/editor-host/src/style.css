@@ -17,3 +17,9 @@ body {
   padding-top: 20px;
   padding-bottom: 60vh;
 }
+
+.typewriter #scroller {
+  box-sizing: border-box;
+  padding-top: calc(50vh - 136px);
+  padding-bottom: calc(50vh - 54px);
+}

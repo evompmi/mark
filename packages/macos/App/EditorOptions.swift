@@ -1,69 +1,111 @@
 import Foundation
 import MarkTextCore
 
-/// MarkText's default preferences, translated for the engine and for reading files.
+/// View modes that belong to a window rather than to the settings.
+struct ViewModes: Equatable {
+  var isFocused = false
+  var isTypewriter = false
+}
+
+/// The settings, translated for the engine, the page and for reading files.
 enum EditorOptions {
-  static let spellingKey = "checkSpelling"
-  static let autosaveKey = "autoSave"
-  static let autosaveDelayKey = "autoSaveDelay"
-
-  private static let preferences: [String: Any] = {
-    let url = Bundle.main.url(forResource: "DefaultPreferences", withExtension: "json")!
-    return try! JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-  }()
-
-  /// Preferences the user can already change.
-  static var defaults: [String: Any] {
-    [spellingKey: false, autosaveKey: preferences[autosaveKey] ?? false, autosaveDelayKey: preferences[autosaveDelayKey] ?? 5000]
-  }
-
-  static var autosaves: Bool { UserDefaults.standard.bool(forKey: autosaveKey) }
-  static var autosaveDelay: Duration { .milliseconds(UserDefaults.standard.integer(forKey: autosaveDelayKey)) }
+  private static var preferences: Preferences { .shared }
 
   private static let sharedNames = [
     "preferLooseListItem", "autoPairBracket", "autoPairMarkdownSyntax", "autoPairQuote",
     "trimUnnecessaryCodeBlockEmptyLines", "bulletListMarker", "orderListDelimiter", "tabSize",
-    "fontSize", "lineHeight", "editorFontFamily", "codeFontSize", "codeFontFamily", "wrapCodeBlocks",
-    "codeBlockLineNumbers", "listIndentation", "frontmatterType", "superSubScript", "footnote",
+    "fontSize", "lineHeight", "codeFontSize", "wrapCodeBlocks",
+    "codeBlockLineNumbers", "listIndentation", "frontmatterType", "cjkEmphasis", "superSubScript", "footnote",
     "texMathDollars", "texMathGfm", "texMathSingleBackslash", "texMathDoubleBackslash", "fancyLists",
     "highlightSyntax", "inlineDiff", "multilineBlockquote", "githubAlerts", "softNewlineAsSpace",
     "hideQuickInsertHint", "hideLinkPopup", "autoCheck", "sequenceTheme", "plantumlServer",
   ]
 
   static var engine: [String: Any] {
-    var options = preferences.filter { sharedNames.contains($0.key) }
-    for (key, fallback) in [("editorFontFamily", "-apple-system, sans-serif"), ("codeFontFamily", "Menlo, monospace")] {
-      options[key] = [options[key] as? String, fallback].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-    options["disableHtml"] = !(preferences["isHtmlEnabled"] as? Bool ?? true)
-    options["spellcheckEnabled"] = UserDefaults.standard.bool(forKey: spellingKey)
+    var options = Dictionary(uniqueKeysWithValues: sharedNames.compactMap { name in preferences[name].map { (name, $0) } })
+    options["editorFontFamily"] = fontFamily("editorFontFamily", fallback: "-apple-system, sans-serif")
+    options["codeFontFamily"] = fontFamily("codeFontFamily", fallback: "Menlo, monospace")
+    options["disableHtml"] = !preferences.bool("isHtmlEnabled")
+    options["spellcheckEnabled"] = preferences.bool("spellcheckerEnabled")
+    options["spellcheckHideMarks"] = preferences.bool("spellcheckerNoUnderline")
     return options
   }
 
+  private static func fontFamily(_ key: String, fallback: String) -> String {
+    let name = preferences.string(key).trimmingCharacters(in: .whitespaces)
+    if name.isEmpty { return fallback }
+    // A list, or a name that is already quoted, is the user's own CSS.
+    return (name.contains(",") || name.contains("\"") ? name : "\"\(name)\"") + ", " + fallback
+  }
+
+  /// What the page needs besides the engine's options.
+  static func appearance(_ modes: ViewModes) -> [String: Any] {
+    var values: [String: Any] = [:]
+    for name in ["mermaidLightTheme", "mermaidDarkTheme", "editorLineWidth", "customCss", "textDirection"] { values[name] = preferences.string(name) }
+    values["hideScrollbar"] = preferences.bool("hideScrollbar")
+    values["theme"] = ThemeModel.shared.current.id
+    values["focusMode"] = modes.isFocused
+    values["typewriter"] = modes.isTypewriter
+    return values
+  }
+
+  static var zoom: Double { min(max(preferences.double("zoom"), 0.5), 2) }
+
+  // MARK: Files
+
+  static var autosaves: Bool { preferences.bool("autoSave") }
+  static var autosaveDelay: Duration { .milliseconds(Int(preferences.double("autoSaveDelay"))) }
+  static var opensReadOnly: Bool { preferences.string("defaultOpenMode") == "read" }
+
   static var loading: LoadOptions {
     var options = LoadOptions()
-    options.guessEncoding = preferences["autoGuessEncoding"] as? Bool ?? true
-    options.normalizeLineEndings = preferences["autoNormalizeLineEndings"] as? Bool ?? false
-    options.trailingNewline = (preferences["trimTrailingNewline"] as? Int).flatMap(TrailingNewline.init) ?? .preserve
+    options.preferredLineEnding = LineEnding(rawValue: preferences.string("endOfLine")) ?? .lf
+    options.guessEncoding = preferences.bool("autoGuessEncoding")
+    options.normalizeLineEndings = preferences.bool("autoNormalizeLineEndings")
+    options.trailingNewline = trailingNewline
     return options
   }
+
+  private static var trailingNewline: TrailingNewline { TrailingNewline(rawValue: Int(preferences.double("trimTrailingNewline"))) ?? .preserve }
+
+  static var newDocument: DocumentFormat {
+    // A new document has nothing to preserve.
+    DocumentFormat(
+      encoding: TextEncoding(preferences.string("defaultEncoding")), lineEnding: loading.preferredLineEnding,
+      trailingNewline: trailingNewline == .preserve ? .ensureSingle : trailingNewline)
+  }
+
+  static var restoring: RestoreOptions {
+    var options = RestoreOptions()
+    options.action = .init(rawValue: preferences.string("startUpAction")) ?? .restoreAll
+    options.layout = preferences.bool("restoreLayoutState")
+    options.tabs = preferences.bool("restoreEditors")
+    options.positions = preferences.bool("restoreViewState")
+    return options
+  }
+
+  // MARK: Folders
 
   static var searchScope: SearchScope {
     var scope = SearchScope()
     scope.exclusions = preferences["searchExclusions"] as? [String] ?? []
-    scope.maxFileSize = preferences["searchMaxFileSize"] as? String ?? ""
-    scope.includeHidden = preferences["searchIncludeHidden"] as? Bool ?? false
-    scope.ignoreGitignore = preferences["searchNoIgnore"] as? Bool ?? false
-    scope.followLinks = preferences["searchFollowSymlinks"] as? Bool ?? true
+    scope.maxFileSize = preferences.string("searchMaxFileSize")
+    scope.includeHidden = preferences.bool("searchIncludeHidden")
+    scope.ignoreGitignore = preferences.bool("searchNoIgnore")
+    scope.followLinks = preferences.bool("searchFollowSymlinks")
     return scope
   }
 
-  static var folderSort: FolderSort {
-    FolderSort(
-      key: (preferences["fileSortBy"] as? String).flatMap(FolderSort.Key.init) ?? .title,
-      descending: preferences["fileSortOrder"] as? String == "desc")
+  static var folderRules: FolderRules {
+    var rules = FolderRules()
+    rules.sort = FolderSort(
+      key: FolderSort.Key(rawValue: preferences.string("fileSortBy")) ?? .title, descending: preferences.string("fileSortOrder") == "desc")
+    rules.showsHidden = preferences.bool("showHiddenFiles")
+    rules.exclusions = preferences["treePathExcludePatterns"] as? [String] ?? []
+    return rules
   }
 
-  static var opensPreviews: Bool { preferences["openFilesInPreviewMode"] as? Bool ?? true }
-  static var revealsCurrentFile: Bool { preferences["autoRevealInSidebar"] as? Bool ?? true }
+  static var opensPreviews: Bool { preferences.bool("openFilesInPreviewMode") }
+  static var revealsCurrentFile: Bool { preferences.bool("autoRevealInSidebar") }
+  static var showsOutlineInSidebar: Bool { preferences.string("tocPosition") == "left" }
 }
