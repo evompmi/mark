@@ -3,7 +3,8 @@ import Testing
 
 @testable import MarkTextCore
 
-/// One file opened and saved by MarkText's own code. See `Tools/generate-file-fixtures.ts`.
+/// One file opened and saved by MarkText's own code. The script that made
+/// them needs MarkText's Electron code; the Git history has both (`Tools/generate-file-fixtures.ts`).
 struct MarkTextCase: Decodable, CustomTestStringConvertible, Sendable {
   let name, eol, text, encoding: String
   let normalize, bom, mixed: Bool

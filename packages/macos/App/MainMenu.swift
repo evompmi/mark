@@ -229,14 +229,8 @@ extension MainMenu {
     let open = #selector(AppDelegate.openWebsite(_:))
     menu.add("", "Markdown Reference", open, value: "https://marktext.me/docs/markdown-syntax")
     menu.addItem(.separator())
-    menu.add("", "Changelog", open, value: "https://github.com/marktext/marktext/releases")
-    menu.add("", "Ask a Question", open, value: "https://github.com/marktext/marktext/discussions")
-    menu.add("", "Report a Bug", open, value: "https://github.com/marktext/marktext/issues")
-    menu.add("", "Follow Us", open, value: "https://twitter.com/marktextapp")
-    menu.add("", "Support MarkText", open, value: "https://github.com/sponsors/marktext")
-    menu.addItem(.separator())
-    menu.add("", "View Source", open, value: "https://github.com/marktext/marktext")
-    menu.add("", "License", open, value: "https://github.com/marktext/marktext/blob/develop/LICENSE")
+    menu.add("", "View Source", open, value: "https://github.com/evompmi/marktext")
+    menu.add("", "Original Project (MarkText)", open, value: "https://github.com/marktext/marktext")
     return menu
   }
 }

@@ -3,7 +3,7 @@ import MarkTextCore
 import Testing
 import WebKit
 
-@testable import MarkTextNative
+@testable import Mark
 
 /// One suite after another, because settings and sleeping documents concern every window.
 @Suite(.serialized) enum AppTests {}

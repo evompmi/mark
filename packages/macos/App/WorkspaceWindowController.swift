@@ -76,7 +76,7 @@ final class WorkspaceWindowController: NSWindowController {
   private func trackTitle() {
     withObservationTracking {
       let document = workspace.current
-      window?.title = document?.title ?? workspace.folders.roots.first?.name ?? "MarkText"
+      window?.title = document?.title ?? workspace.folders.roots.first?.name ?? "Märk"
       window?.representedURL = document?.url
       window?.isDocumentEdited = workspace.tabs.contains(where: \.isEdited)
     } onChange: { [weak self] in

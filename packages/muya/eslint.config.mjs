@@ -110,7 +110,6 @@ export default antfu(
             'test/spec/fixtures/**',
             'test/spec/expected-failures.json',
             'test/spec/conformance.md',
-            'examples/**',
             'e2e/**',
             'lib/**',
             'docs/**',

@@ -1,7 +1,7 @@
 import AppKit
 import MarkTextCore
 
-/// The `marktext` command: a second, short-lived copy of the app's program that passes a request on
+/// The `mark` command: a second, short-lived copy of the app's program that passes a request on
 /// to the app itself. The request is a file that the app opens like a document, because macOS
 /// attaches other events only when it starts an app, and asks for permission to send them later.
 enum CommandLineInterface {
@@ -11,7 +11,7 @@ enum CommandLineInterface {
     var readOnly = false
   }
 
-  private static let requestExtension = "marktext-request"
+  private static let requestExtension = "mark-request"
 
   // MARK: In the terminal
 
@@ -22,7 +22,7 @@ enum CommandLineInterface {
       let folder = URL(filePath: FileManager.default.currentDirectoryPath, directoryHint: .isDirectory)
       switch try CommandLineRequest.parse(Array(CommandLine.arguments.dropFirst(2)), in: folder) {
       case .help: print(CommandLineRequest.usage, terminator: "")
-      case .version: print("MarkText Native \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+      case .version: print("Märk \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
       case .open(let files, let newWindow, let readOnly):
         let request = try write(Request(files: files, newWindow: newWindow, readOnly: readOnly))
         let configuration = NSWorkspace.OpenConfiguration()
@@ -38,7 +38,7 @@ enum CommandLineInterface {
   }
 
   private nonisolated static func fail(_ error: any Error) -> Never {
-    FileHandle.standardError.write(Data("marktext: \(error.localizedDescription)\n".utf8))
+    FileHandle.standardError.write(Data("mark: \(error.localizedDescription)\n".utf8))
     exit(1)
   }
 
@@ -64,7 +64,7 @@ enum CommandLineInterface {
 
   // MARK: Installing
 
-  private static var program: URL { Bundle.main.resourceURL!.appending(path: "marktext") }
+  private static var program: URL { Bundle.main.resourceURL!.appending(path: "mark") }
 
   /// Where a command is found without administrator rights, best first.
   static var folders: [URL] {
@@ -76,10 +76,10 @@ enum CommandLineInterface {
     let manager = FileManager.default
     guard let folder = folders.first(where: { manager.isWritableFile(atPath: $0.path) }) ?? folders.last else { throw CocoaError(.fileNoSuchFile) }
     try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-    let link = folder.appending(path: "marktext")
+    let link = folder.appending(path: "mark")
     if let target = try? manager.destinationOfSymbolicLink(atPath: link.path) {
       // A link to another copy of this app, perhaps one that has moved, may be replaced.
-      guard target.hasSuffix("MarkText Native.app/Contents/Resources/marktext") else { throw exists(link) }
+      guard target.hasSuffix("Märk.app/Contents/Resources/mark") else { throw exists(link) }
       try manager.removeItem(at: link)
     } else if manager.fileExists(atPath: link.path) {
       throw exists(link)

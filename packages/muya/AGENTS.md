@@ -2,21 +2,19 @@
 
 This file provides guidance to AI agents when working inside `packages/muya`.
 
-> **Location.** `packages/muya` contains the TypeScript editor engine `@muyajs/core` (upstream: <https://github.com/marktext/muya>). The desktop renderer consumes it as a workspace dependency. `packages/muya` keeps its own toolchain (ESLint/antfu, stylelint, madge, vitest), and the marktext-root ESLint ignores `packages/muya/**` — treat it as a self-contained package with its own conventions.
+> `packages/muya` is the TypeScript editor engine `@muyajs/core`, taken from [MarkText](https://github.com/marktext/marktext) and changed here where WebKit needed it. `packages/editor-host` runs it inside Märk. The package has its own tools (ESLint/antfu, stylelint, madge, vitest); the root ESLint ignores it. "The desktop" in comments means MarkText's Electron app, which isn't part of this repository.
 
 ## Layout inside `packages/muya`
 
 - `src/` — `@muyajs/core` TypeScript source. Public API entrypoint is `src/index.ts`.
 - `test/spec/` — CommonMark / GFM conformance suites (run via `test:spec`, separate vitest config).
-- `examples/` — `muya-examples`, a Vite vanilla-TS demo that consumes `@muyajs/core` via `workspace:*`. Listed as its own workspace in the repo-root `pnpm-workspace.yaml`.
 - `e2e/` — `muya-e2e`, Playwright real-browser E2E suite. Self-contained host page under `e2e/host/`. See `e2e/README.md`.
-- `eslint.config.mjs`, `.stylelintrc`, `.madgerc` — package-local tooling. The marktext-root ESLint explicitly ignores `packages/muya/**`, so muya self-lints with its own antfu-based config.
+- `eslint.config.mjs`, `.stylelintrc`, `.madgerc` — package-local tooling. The root ESLint ignores this folder.
 
 ## Commands
 
-Run from the marktext repo root.
+Run from the root of the repository.
 
-- `pnpm -C packages/muya/examples dev:demo` — start the examples Vite dev server.
 - `pnpm -C packages/muya build` — `tsc && vite build`, emits `lib/{es,umd,cjs}` and `lib/types`.
 - `pnpm -C packages/muya test` / `pnpm -C packages/muya coverage` — Vitest unit tests (co-located under `src/**/__tests__/`). Single file: `pnpm -C packages/muya exec vitest run path/to/file.test.ts`.
 - `pnpm -C packages/muya test:spec` — CommonMark 0.31 + GFM 0.29-gfm fixture suites against `renderToStaticHTML(..., { sanitize: false })`. `test:spec:commonmark` / `test:spec:gfm` scope to one suite. Pass/fail counts are locked by `test/spec/expected-failures.json`: any listed example that starts passing fails the suite (remove it from the list); any unlisted example that starts failing fails the suite. Compliance can only go up. Current counts and section breakdowns live in `test/spec/conformance.md`; update them when the expected-failure list changes.
@@ -24,8 +22,8 @@ Run from the marktext repo root.
 - `pnpm -C packages/muya lint` / `pnpm -C packages/muya lint:fix` — ESLint over `src test` (antfu config; rules below).
 - `pnpm -C packages/muya lint:types` — `tsc --noEmit`.
 - `pnpm -C packages/muya lint:css` — Stylelint over `src/**/*.css`.
-- `pnpm -C packages/muya check-circular` — `madge --circular src/index.ts`. CI enforces this.
-- `pnpm -C packages/muya/e2e e2e` — Playwright E2E (chromium/firefox/webkit). `e2e:install` is a one-time browser install. CI (`muya-e2e.yml`) runs Chromium on Linux and WebKit on macOS; Firefox is configured in `playwright.config.ts` and runnable locally, with engine-specific exclusions and coverage limits documented in `e2e/README.md`.
+- `pnpm -C packages/muya check-circular` — `madge --circular src/index.ts`.
+- `pnpm -C packages/muya/e2e e2e` — Playwright E2E (chromium/firefox/webkit). `e2e:install` is a one-time browser install. Firefox is configured in `playwright.config.ts` and runnable locally, with engine-specific exclusions and coverage limits documented in `e2e/README.md`.
 
 The package declares Node ≥20.19; this workspace requires Node ≥22.12 and pnpm ≥10. Build target is `chrome70`.
 
@@ -33,7 +31,7 @@ The package declares Node ≥20.19; this workspace requires Node ≥22.12 and pn
 
 ### Entry point and plugin system
 
-`src/muya.ts` exports the `Muya` class. UI plugins are registered globally via the static `Muya.use(Plugin, options)` and instantiated inside `muya.init()`. Plugins are keyed by `Plugin.pluginName` and stored on `muya._uiPlugins`. The plugin set in `examples/src/main.ts` is the canonical reference for wiring up toolbars, selectors, and menus.
+`src/muya.ts` exports the `Muya` class. UI plugins are registered globally via the static `Muya.use(Plugin, options)` and instantiated inside `muya.init()`. Plugins are keyed by `Plugin.pluginName` and stored on `muya._uiPlugins`. The plugin set in `packages/editor-host/src/main.ts` is the canonical reference for wiring up toolbars, selectors, and menus.
 
 `new Muya(element, options)` replaces the passed-in element with a new `contenteditable` div (`getContainer` in `muya.ts`), then constructs `EventCenter`, `Editor`, `Ui`, and `I18n`. Nothing renders until `muya.init()` runs `Editor.init()`, which calls `registerBlocks()` and creates the root `ScrollPage`.
 
@@ -69,7 +67,7 @@ Each subfolder is a floating tool/menu (inline format toolbar, image tools, para
 
 ### Host-owned command shortcuts
 
-`InlineFormatToolbar` and `ParagraphQuickInsertMenu` accept `keyboardShortcuts: false` to let a host own command dispatch. This keeps clicks, slash-menu navigation, and toolbar visibility handling enabled. These plugins and `ParagraphFrontMenu` accept a `getShortcut(action)` provider: once supplied, empty results hide a hint rather than falling back to bundled defaults. After the provider's data changes, call `muya.refreshShortcutHints()` to repaint visible tools without replacing selection or search state. The desktop uses the main process's active keybinding snapshot for all three surfaces. Standalone consumers may omit these options.
+`InlineFormatToolbar` and `ParagraphQuickInsertMenu` accept `keyboardShortcuts: false` to let a host own command dispatch. This keeps clicks, slash-menu navigation, and toolbar visibility handling enabled. These plugins and `ParagraphFrontMenu` accept a `getShortcut(action)` provider: once supplied, empty results hide a hint rather than falling back to bundled defaults. After the provider's data changes, call `muya.refreshShortcutHints()` to repaint visible tools without replacing selection or search state. Märk passes the shortcuts of its menus. Standalone consumers may omit these options.
 
 ### Selection contract
 
@@ -110,10 +108,8 @@ the dedicated `muya.setFocusMode(boolean)` API.
   - Private class members **must** be prefixed with `_` (e.g. `_uiPlugins`, `_activeContentBlock`).
   - Style: 4-space indent, semicolons required, React rules disabled, Markdown linting disabled.
   - Bans `value as unknown as X` double-casts outside audited boundary helpers — use type guards or named helpers instead.
-- **Madge** circular-dep check (`pnpm -C packages/muya check-circular`) runs in CI — adding a circular import will fail the build.
+- **Madge** circular-dep check (`pnpm -C packages/muya check-circular`) fails on circular imports.
 - Test files (`*.test.ts`, `*.spec.ts`) and `vite.config.ts` are excluded from the strict TS lint rules above.
-
-MarkText uses its root Husky pre-commit hook with lint-staged and has no commitlint configuration. `@muyajs/core` is not published from this repo. Commit style follows MarkText's root contributing guide.
 
 ## Build pipeline notes
 

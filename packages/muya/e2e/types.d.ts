@@ -44,7 +44,6 @@ declare global {
     }
 
     // `Intl.Segmenter` (Stage 4, ES2022) isn't in the ES2020 lib host/ targets.
-    // Mirrors the minimal shape from examples/src/vite-env.d.ts.
     namespace Intl {
         interface ISegmenterOptions {
             granularity?: 'grapheme' | 'word' | 'sentence';

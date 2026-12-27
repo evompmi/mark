@@ -74,11 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: Session
 
+  static var dataFolder: URL {
+    URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier ?? "Mark", directoryHint: .isDirectory)
+  }
+
   private func restoreSession() {
-    let folder = URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier ?? "MarkText Native")
     // `-sessionFile <path>` lets a test copy of the app leave the user's session alone.
     let file = UserDefaults.standard.string(forKey: "sessionFile").map { URL(filePath: $0) }
-    let store = SessionStore(file: file ?? folder.appending(path: "Session.json"))
+    let store = SessionStore(file: file ?? Self.dataFolder.appending(path: "Session.json"))
     do {
       for saved in try store.load()?.applying(EditorOptions.restoring).windows ?? [] {
         let controller = makeWindow()
@@ -165,8 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let alert = NSAlert()
     do {
       let link = try CommandLineInterface.install()
-      alert.messageText = String(localized: "The “marktext” command is installed.")
-      alert.informativeText = String(localized: "It is in \(link.deletingLastPathComponent().path). Try “marktext --help” in Terminal.")
+      alert.messageText = String(localized: "The “mark” command is installed.")
+      alert.informativeText = String(localized: "It is in \(link.deletingLastPathComponent().path). Try “mark --help” in Terminal.")
     } catch {
       alert.alertStyle = .warning
       alert.messageText = String(localized: "The command couldn’t be installed.")

@@ -4,7 +4,7 @@
 
 | File | Contents |
 | --- | --- |
-| `marktext.json` | Which of MarkText's texts (`packages/desktop/static/locales`) translates which text of this app |
+| `marktext.json` | Which of MarkText's texts (`locales/`) translates which text of this app |
 | `fr.json` | Texts of this app in French. They win over MarkText's. |
 | `en.json` | Only what English needs besides the text itself, such as the plural |
 

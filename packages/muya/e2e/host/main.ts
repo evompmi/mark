@@ -92,7 +92,7 @@ A paragraph with **bold**, *italic*, \`code\`, and a [link](https://example.com)
 
 // `satisfies` guards against silently-renamed option keys — if `IMuyaOptions`
 // ever drops `footnote` or `codeBlockLineNumbers`, host fails to compile
-// before specs go red. Same pattern as examples/src/main.ts:INITIAL_OPTIONS.
+// before specs go red.
 const HOST_OPTIONS = {
     footnote: true,
     codeBlockLineNumbers: true,

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
-const locales = join(here, '../../desktop/static/locales')
+const locales = join(here, 'locales')
 const systemNames = { 'zh-CN': 'zh-Hans', 'zh-TW': 'zh-Hant' }
 
 const keys = read(join(here, 'marktext.json'))
@@ -23,6 +23,7 @@ const adapt = (text, key) => {
   result = result.replace(/\s*(?:\.{3}|…)$/, '') + (key.endsWith('…') ? '…' : '')
   const wanted = key.match(placeholders) ?? []
   if (wanted.length === 1) result = result.replace(/\{\w+\}|MarkText/, wanted[0])
+  else result = result.replace(/MarkText/g, 'Märk')
   return (result.match(placeholders) ?? []).join() === wanted.join() && !/\{\w+\}/.test(result) ? result : null
 }
 

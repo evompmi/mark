@@ -21,7 +21,7 @@ const exportStyles = [
     { name: 'font override', css: '.markdown-body { font-family: "Noto Music", "Noto Sans Math", "Open Sans", sans-serif !important; }' },
     ...['academic', 'liber'].map(name => ({
         name,
-        css: readFileSync(new URL(`../../../../desktop/src/renderer/src/assets/themes/export/${name}.theme.css`, import.meta.url), 'utf8'),
+        css: readFileSync(new URL(`../../../../editor-host/src/marktext/themes/export/${name}.theme.css`, import.meta.url), 'utf8'),
     })),
 ];
 

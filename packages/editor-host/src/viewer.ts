@@ -4,8 +4,8 @@ import {
   exportDiagram,
   type ExportFormat,
   naturalSvgSize
-} from '../../desktop/src/renderer/src/util/diagramExport'
-import { ZoomPanController } from '../../desktop/src/renderer/src/util/zoomPan'
+} from './marktext/util/diagramExport'
+import { ZoomPanController } from './marktext/util/zoomPan'
 import { request } from './bridge'
 
 export interface ViewerLabels {
@@ -30,7 +30,7 @@ export interface DiagramPayload {
 
 declare global {
   interface Window {
-    /** What `diagramExport.ts` expects from the desktop app's preload script. */
+    /** What `diagramExport.ts` expects from MarkText's preload script. */
     diagram: {
       fetchPlantuml: (server: string, encoded: string, format: ExportFormat) => Promise<
         { ok: true; data: Uint8Array; mime: string } | { ok: false; error: string }

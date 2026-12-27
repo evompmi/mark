@@ -2,7 +2,7 @@ import AppKit
 import MarkTextCore
 
 enum Screenshot {
-  static var folder: URL { URL.applicationSupportDirectory.appending(path: "MarkText Native/screenshot", directoryHint: .isDirectory) }
+  static var folder: URL { AppDelegate.dataFolder.appending(path: "screenshot", directoryHint: .isDirectory) }
 
   /// Lets the user select a part of the screen. Returns `nil` if they cancel.
   static func take() async throws -> URL? {

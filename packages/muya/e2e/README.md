@@ -9,7 +9,7 @@ e2e/
 ├── host/              # Minimal SUT (system-under-test) page
 │   ├── index.html     # #editor + toolbar buttons (#undo, #search, …)
 │   └── main.ts        # Registers all UI plugins, exposes window.muya
-├── vite.config.ts     # Vite dev server, port 5174 (avoids examples 5173)
+├── vite.config.ts     # Vite dev server, port 5174
 ├── playwright.config.ts
 ├── types.d.ts         # Augments Window.muya?: Muya for evaluate callbacks
 └── tests/
@@ -23,7 +23,7 @@ e2e/
     └── i18n/          # locale switching
 ```
 
-The host page is independent of `examples/`, so demo changes do not alter the test harness.
+The host page is independent of `packages/editor-host`, so changes there do not alter the test harness.
 
 ## Running locally
 

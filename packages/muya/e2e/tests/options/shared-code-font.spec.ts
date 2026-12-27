@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures/muya';
 
 const markdown = '`中文日本語한글 code`\n\n```js\n中文日本語한글 code\n```';
-const themeDir = new URL('../../../../desktop/src/renderer/src/assets/themes/', import.meta.url);
+const themeDir = new URL('../../../../editor-host/src/marktext/themes/', import.meta.url);
 
 async function families(page: Page, inline: string, block: string) {
     return page.evaluate(({ inline, block }) => [inline, block].map(selector =>

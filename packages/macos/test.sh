@@ -3,4 +3,4 @@
 set -eu
 cd "$(dirname "$0")"
 swift test --package-path MarkTextCore
-xcodebuild -project "MarkText Native.xcodeproj" -scheme "MarkText Native" -derivedDataPath build/derived -quiet test
+xcodebuild -project Mark.xcodeproj -scheme Mark -derivedDataPath build/derived -quiet test

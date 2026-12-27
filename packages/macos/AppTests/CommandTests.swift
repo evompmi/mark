@@ -2,7 +2,7 @@ import AppKit
 import MarkTextCore
 import Testing
 
-@testable import MarkTextNative
+@testable import Mark
 
 extension AppTests {
 @MainActor @Suite(.serialized) final class CommandTests: AppTestCase {

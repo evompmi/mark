@@ -1,21 +1,26 @@
 {
-  "name": "marktext-editor-host",
+  "name": "mark-editor-host",
   "private": true,
   "version": "0.0.0",
-  "description": "The web page that runs Muya inside the native macOS app.",
+  "description": "The web page that runs Muya inside Märk.",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@muyajs/core": "workspace:*"
+    "@muyajs/core": "workspace:*",
+    "dompurify": "^3.4.17"
   },
   "devDependencies": {
     "@types/codemirror": "^5.60.18",
     "@vscode/ripgrep": "^1.18.0",
     "codemirror": "^5.65.21",
+    "jsdom": "^30.1.3",
+    "pathe": "^2.0.3",
     "typescript": "^6.0.3",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
   }
 }

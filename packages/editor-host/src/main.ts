@@ -35,11 +35,11 @@ import {
   type TState,
   wordCount
 } from '@muyajs/core'
-import { findActiveHeadingSlug } from '../../desktop/src/renderer/src/util/findActiveHeading'
+import { findActiveHeadingSlug } from './marktext/util/findActiveHeading'
 import {
   getTocHeadingScrollTop,
   TOP_LEVEL_HEADINGS_SELECTOR
-} from '../../desktop/src/renderer/src/util/tocNavigation'
+} from './marktext/util/tocNavigation'
 import { type Appearance, applyStyles, themeOptions } from './appearance'
 import type { ExportOptions } from './export'
 import { type Heading, request, type SearchState } from './bridge'

@@ -1629,89 +1629,6 @@
     }
    }
   },
-  "Ask a Question": {
-   "extractionState": "manual",
-   "localizations": {
-    "de": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Frage stellen"
-     }
-    },
-    "es": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Hacer Pregunta"
-     }
-    },
-    "fr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Poser une question"
-     }
-    },
-    "it": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Chiedi"
-     }
-    },
-    "ja": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "質問する"
-     }
-    },
-    "ko": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "질문하기"
-     }
-    },
-    "nl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Vraag stellen"
-     }
-    },
-    "pl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Zadaj pytanie"
-     }
-    },
-    "pt": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Fazer Pergunta"
-     }
-    },
-    "ru": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Задать вопрос"
-     }
-    },
-    "tr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Soru Sor"
-     }
-    },
-    "zh-Hans": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "提问"
-     }
-    },
-    "zh-Hant": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "提問"
-     }
-    }
-   }
-  },
   "At Launch": {
    "extractionState": "manual",
    "localizations": {
@@ -2737,89 +2654,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "開啟時自動將行尾標準化為 LF"
-     }
-    }
-   }
-  },
-  "Changelog": {
-   "extractionState": "manual",
-   "localizations": {
-    "de": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Änderungsprotokoll"
-     }
-    },
-    "es": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Registro de Cambios"
-     }
-    },
-    "fr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Journal des modifications"
-     }
-    },
-    "it": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Registro delle modifiche"
-     }
-    },
-    "ja": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "更新履歴"
-     }
-    },
-    "ko": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "변경 로그"
-     }
-    },
-    "nl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Wijzigingslog"
-     }
-    },
-    "pl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Lista zmian"
-     }
-    },
-    "pt": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Histórico de Mudanças"
-     }
-    },
-    "ru": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Список изменений"
-     }
-    },
-    "tr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Değişiklik Günlüğü"
-     }
-    },
-    "zh-Hans": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "更新日志"
-     }
-    },
-    "zh-Hant": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "更新日誌"
      }
     }
    }
@@ -9253,89 +9087,6 @@
     }
    }
   },
-  "Follow Us": {
-   "extractionState": "manual",
-   "localizations": {
-    "de": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Folgen Sie uns"
-     }
-    },
-    "es": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Síguenos"
-     }
-    },
-    "fr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Suivez-nous"
-     }
-    },
-    "it": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Seguici"
-     }
-    },
-    "ja": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "フォローする"
-     }
-    },
-    "ko": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "팔로우하기"
-     }
-    },
-    "nl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Volg ons"
-     }
-    },
-    "pl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Obserwuj nas"
-     }
-    },
-    "pt": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Siga-nos"
-     }
-    },
-    "ru": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Подписаться на нас"
-     }
-    },
-    "tr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Bizi Takip Edin"
-     }
-    },
-    "zh-Hans": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "关注我们"
-     }
-    },
-    "zh-Hant": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "關注我們"
-     }
-    }
-   }
-  },
   "Follow symbolic links": {
    "extractionState": "manual",
    "localizations": {
@@ -12328,13 +12079,13 @@
     }
    }
   },
-  "It is in %@. Try “marktext --help” in Terminal.": {
+  "It is in %@. Try “mark --help” in Terminal.": {
    "extractionState": "manual",
    "localizations": {
     "fr": {
      "stringUnit": {
       "state": "translated",
-      "value": "Elle se trouve dans %@. Essayez « marktext --help » dans le Terminal."
+      "value": "Elle se trouve dans %@. Essayez « mark --help » dans le Terminal."
      }
     }
    }
@@ -13574,89 +13325,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Letter"
-     }
-    }
-   }
-  },
-  "License": {
-   "extractionState": "manual",
-   "localizations": {
-    "de": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Lizenz"
-     }
-    },
-    "es": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Licencia"
-     }
-    },
-    "fr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Licence"
-     }
-    },
-    "it": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Licenza"
-     }
-    },
-    "ja": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "ライセンス"
-     }
-    },
-    "ko": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "라이선스"
-     }
-    },
-    "nl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Licentie"
-     }
-    },
-    "pl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Licencja"
-     }
-    },
-    "pt": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Licença"
-     }
-    },
-    "ru": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Лицензия"
-     }
-    },
-    "tr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Lisans"
-     }
-    },
-    "zh-Hans": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "许可证"
-     }
-    },
-    "zh-Hant": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "授權條款"
      }
     }
    }
@@ -15089,13 +14757,13 @@
     "de": {
      "stringUnit": {
       "state": "translated",
-      "value": "Mermaid-Theme für dunkle MarkText-Themes"
+      "value": "Mermaid-Theme für dunkle Märk-Themes"
      }
     },
     "es": {
      "stringUnit": {
       "state": "translated",
-      "value": "Tema de Mermaid para temas oscuros de MarkText"
+      "value": "Tema de Mermaid para temas oscuros de Märk"
      }
     },
     "fr": {
@@ -15107,61 +14775,61 @@
     "it": {
      "stringUnit": {
       "state": "translated",
-      "value": "Tema Mermaid per temi scuri MarkText"
+      "value": "Tema Mermaid per temi scuri Märk"
      }
     },
     "ja": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText のダークテーマ用 Mermaid テーマ"
+      "value": "Märk のダークテーマ用 Mermaid テーマ"
      }
     },
     "ko": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText 다크 테마용 Mermaid 테마"
+      "value": "Märk 다크 테마용 Mermaid 테마"
      }
     },
     "nl": {
      "stringUnit": {
       "state": "translated",
-      "value": "Mermaid-thema voor donkere MarkText-thema's"
+      "value": "Mermaid-thema voor donkere Märk-thema's"
      }
     },
     "pl": {
      "stringUnit": {
       "state": "translated",
-      "value": "Motyw Mermaid dla ciemnych motywów MarkText"
+      "value": "Motyw Mermaid dla ciemnych motywów Märk"
      }
     },
     "pt": {
      "stringUnit": {
       "state": "translated",
-      "value": "Tema do Mermaid para temas escuros do MarkText"
+      "value": "Tema do Mermaid para temas escuros do Märk"
      }
     },
     "ru": {
      "stringUnit": {
       "state": "translated",
-      "value": "Тема Mermaid для тёмных тем MarkText"
+      "value": "Тема Mermaid для тёмных тем Märk"
      }
     },
     "tr": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText koyu temaları için Mermaid teması"
+      "value": "Märk koyu temaları için Mermaid teması"
      }
     },
     "zh-Hans": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText 使用深色主题时的 Mermaid 主题"
+      "value": "Märk 使用深色主题时的 Mermaid 主题"
      }
     },
     "zh-Hant": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText 使用深色主題時的 Mermaid 主題"
+      "value": "Märk 使用深色主題時的 Mermaid 主題"
      }
     }
    }
@@ -15172,13 +14840,13 @@
     "de": {
      "stringUnit": {
       "state": "translated",
-      "value": "Mermaid-Theme für helle MarkText-Themes"
+      "value": "Mermaid-Theme für helle Märk-Themes"
      }
     },
     "es": {
      "stringUnit": {
       "state": "translated",
-      "value": "Tema de Mermaid para temas claros de MarkText"
+      "value": "Tema de Mermaid para temas claros de Märk"
      }
     },
     "fr": {
@@ -15190,61 +14858,61 @@
     "it": {
      "stringUnit": {
       "state": "translated",
-      "value": "Tema Mermaid per temi chiari MarkText"
+      "value": "Tema Mermaid per temi chiari Märk"
      }
     },
     "ja": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText のライトテーマ用 Mermaid テーマ"
+      "value": "Märk のライトテーマ用 Mermaid テーマ"
      }
     },
     "ko": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText 라이트 테마용 Mermaid 테마"
+      "value": "Märk 라이트 테마용 Mermaid 테마"
      }
     },
     "nl": {
      "stringUnit": {
       "state": "translated",
-      "value": "Mermaid-thema voor lichte MarkText-thema's"
+      "value": "Mermaid-thema voor lichte Märk-thema's"
      }
     },
     "pl": {
      "stringUnit": {
       "state": "translated",
-      "value": "Motyw Mermaid dla jasnych motywów MarkText"
+      "value": "Motyw Mermaid dla jasnych motywów Märk"
      }
     },
     "pt": {
      "stringUnit": {
       "state": "translated",
-      "value": "Tema do Mermaid para temas claros do MarkText"
+      "value": "Tema do Mermaid para temas claros do Märk"
      }
     },
     "ru": {
      "stringUnit": {
       "state": "translated",
-      "value": "Тема Mermaid для светлых тем MarkText"
+      "value": "Тема Mermaid для светлых тем Märk"
      }
     },
     "tr": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText açık temaları için Mermaid teması"
+      "value": "Märk açık temaları için Mermaid teması"
      }
     },
     "zh-Hans": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText 使用浅色主题时的 Mermaid 主题"
+      "value": "Märk 使用浅色主题时的 Mermaid 主题"
      }
     },
     "zh-Hant": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText 使用淺色主題時的 Mermaid 主題"
+      "value": "Märk 使用淺色主題時的 Mermaid 主題"
      }
     }
    }
@@ -18087,6 +17755,17 @@
     }
    }
   },
+  "Original Project (MarkText)": {
+   "extractionState": "manual",
+   "localizations": {
+    "fr": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Projet d’origine (MarkText)"
+     }
+    }
+   }
+  },
   "Otherwise they are added to the sidebar.": {
    "extractionState": "manual",
    "localizations": {
@@ -20876,89 +20555,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "全部取代"
-     }
-    }
-   }
-  },
-  "Report a Bug": {
-   "extractionState": "manual",
-   "localizations": {
-    "de": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Fehler melden"
-     }
-    },
-    "es": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Reportar Error"
-     }
-    },
-    "fr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Signaler un bug"
-     }
-    },
-    "it": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Segnala un bug"
-     }
-    },
-    "ja": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "バグの報告"
-     }
-    },
-    "ko": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "버그 신고"
-     }
-    },
-    "nl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Bug melden"
-     }
-    },
-    "pl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Zgłoś błąd"
-     }
-    },
-    "pt": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Reportar Bug"
-     }
-    },
-    "ru": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Сообщить об ошибке"
-     }
-    },
-    "tr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Hata Bildir"
-     }
-    },
-    "zh-Hans": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "报告错误"
-     }
-    },
-    "zh-Hant": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "回報錯誤"
      }
     }
    }
@@ -25244,89 +24840,6 @@
     }
    }
   },
-  "Support MarkText": {
-   "extractionState": "manual",
-   "localizations": {
-    "de": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "MarkText unterstützen"
-     }
-    },
-    "es": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Apoyar MarkText"
-     }
-    },
-    "fr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Soutenir MarkText"
-     }
-    },
-    "it": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sostieni MarkText"
-     }
-    },
-    "ja": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "MarkText を支援"
-     }
-    },
-    "ko": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "MarkText 후원"
-     }
-    },
-    "nl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Steun MarkText"
-     }
-    },
-    "pl": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Wesprzyj MarkText"
-     }
-    },
-    "pt": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Apoiar MarkText"
-     }
-    },
-    "ru": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Поддержать MarkText"
-     }
-    },
-    "tr": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "MarkText'e Destek Ol"
-     }
-    },
-    "zh-Hans": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "支持 MarkText"
-     }
-    },
-    "zh-Hant": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "支持 MarkText"
-     }
-    }
-   }
-  },
   "Switch to Edit Mode": {
    "extractionState": "manual",
    "localizations": {
@@ -26803,13 +26316,13 @@
     }
    }
   },
-  "The “marktext” command is installed.": {
+  "The “mark” command is installed.": {
    "extractionState": "manual",
    "localizations": {
     "fr": {
      "stringUnit": {
       "state": "translated",
-      "value": "La commande « marktext » est installée."
+      "value": "La commande « mark » est installée."
      }
     }
    }
@@ -28241,13 +27754,13 @@
     "de": {
      "stringUnit": {
       "state": "translated",
-      "value": "Standardverhalten nach dem Einfügen oder Ziehen eines Bildes in MarkText"
+      "value": "Standardverhalten nach dem Einfügen oder Ziehen eines Bildes in Märk"
      }
     },
     "es": {
      "stringUnit": {
       "state": "translated",
-      "value": "El comportamiento predeterminado después de pegar o arrastrar la imagen a MarkText"
+      "value": "El comportamiento predeterminado después de pegar o arrastrar la imagen a Märk"
      }
     },
     "fr": {
@@ -28259,61 +27772,61 @@
     "it": {
      "stringUnit": {
       "state": "translated",
-      "value": "Comportamento predefinito dopo aver incollato o trascinato un’immagine in MarkText"
+      "value": "Comportamento predefinito dopo aver incollato o trascinato un’immagine in Märk"
      }
     },
     "ja": {
      "stringUnit": {
       "state": "translated",
-      "value": "MarkText に画像を貼り付けまたはドラッグした後のデフォルト動作"
+      "value": "Märk に画像を貼り付けまたはドラッグした後のデフォルト動作"
      }
     },
     "ko": {
      "stringUnit": {
       "state": "translated",
-      "value": "이미지를 MarkText에 붙여넣거나 드래그한 후의 기본 동작"
+      "value": "이미지를 Märk에 붙여넣거나 드래그한 후의 기본 동작"
      }
     },
     "nl": {
      "stringUnit": {
       "state": "translated",
-      "value": "Het standaardgedrag na plakken of slepen van een afbeelding naar MarkText"
+      "value": "Het standaardgedrag na plakken of slepen van een afbeelding naar Märk"
      }
     },
     "pl": {
      "stringUnit": {
       "state": "translated",
-      "value": "Domyślne działanie po wklejeniu lub przeciągnięciu obrazu do MarkText"
+      "value": "Domyślne działanie po wklejeniu lub przeciągnięciu obrazu do Märk"
      }
     },
     "pt": {
      "stringUnit": {
       "state": "translated",
-      "value": "O comportamento padrão após colar ou arrastar a imagem para o MarkText"
+      "value": "O comportamento padrão após colar ou arrastar a imagem para o Märk"
      }
     },
     "ru": {
      "stringUnit": {
       "state": "translated",
-      "value": "Поведение по умолчанию после вставки или перетаскивания изображения в MarkText"
+      "value": "Поведение по умолчанию после вставки или перетаскивания изображения в Märk"
      }
     },
     "tr": {
      "stringUnit": {
       "state": "translated",
-      "value": "Görseli MarkText'e yapıştırdıktan veya sürükledikten sonraki varsayılan davranış"
+      "value": "Görseli Märk'e yapıştırdıktan veya sürükledikten sonraki varsayılan davranış"
      }
     },
     "zh-Hans": {
      "stringUnit": {
       "state": "translated",
-      "value": "粘贴或拖拽图片到 MarkText 后的默认行为"
+      "value": "粘贴或拖拽图片到 Märk 后的默认行为"
      }
     },
     "zh-Hant": {
      "stringUnit": {
       "state": "translated",
-      "value": "貼上或拖曳圖片到 MarkText 後的預設行為"
+      "value": "貼上或拖曳圖片到 Märk 後的預設行為"
      }
     }
    }

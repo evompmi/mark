@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="left-arm" gradientUnits="userSpaceOnUse" x1="187" y1="0" x2="513" y2="0"><stop offset="0" stop-color="#FFC061"/><stop offset="1" stop-color="#E24A00"/></linearGradient>
+    <linearGradient id="right-arm" gradientUnits="userSpaceOnUse" x1="401" y1="0" x2="839" y2="0"><stop offset="0" stop-color="#FFC061"/><stop offset="1" stop-color="#FF7A00"/></linearGradient>
+    <linearGradient id="left-leg" gradientUnits="userSpaceOnUse" x1="187" y1="0" x2="290" y2="0"><stop offset="0" stop-color="#FF7A00"/><stop offset="1" stop-color="#FFB850"/></linearGradient>
+    <linearGradient id="right-leg" gradientUnits="userSpaceOnUse" x1="736" y1="0" x2="839" y2="0"><stop offset="0" stop-color="#FF7A00"/><stop offset="1" stop-color="#FFB850"/></linearGradient>
+    <linearGradient id="chin-left" gradientUnits="userSpaceOnUse" x1="318" y1="0" x2="614" y2="0"><stop offset="0" stop-color="#FFC061"/><stop offset="1" stop-color="#FF7A00"/></linearGradient>
+    <linearGradient id="chin-right" gradientUnits="userSpaceOnUse" x1="548" y1="735" x2="705" y2="610"><stop offset="0" stop-color="#E24A00"/><stop offset="1" stop-color="#FFB850"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#1C1C1C"/>
+  <g transform="translate(512 512) scale(0.86) translate(-513 -541)">
+    <path fill="url(#left-leg)" d="M187 395 257 435V551L290 569V713L187 653Z"/>
+    <path fill="url(#right-leg)" d="M839 395 769 435V551L736 569V713L839 653Z"/>
+    <path fill="url(#left-arm)" d="M187 267 513 455 401 520 187 395Z"/>
+    <path fill="url(#right-arm)" d="M839 267V395L513 586 401 520Z"/>
+    <path fill="url(#chin-right)" d="M705 584V701L614 753 512 694Z"/>
+    <path fill="url(#chin-left)" d="M318 584 614 753 512 815 318 701Z"/>
+  </g>
+</svg>

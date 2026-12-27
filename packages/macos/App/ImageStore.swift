@@ -19,7 +19,7 @@ enum ImageStore {
   }
 
   static var defaultFolder: URL {
-    URL.applicationSupportDirectory.appendingPathComponent("MarkText Native/images", isDirectory: true)
+    AppDelegate.dataFolder.appending(path: "images", directoryHint: .isDirectory)
   }
 
   /// - Parameters:

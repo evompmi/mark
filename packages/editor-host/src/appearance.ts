@@ -1,7 +1,7 @@
 import type { IMuyaOptions } from '@muyajs/core'
-import { isDarkThemeId, resolveMermaidTheme } from '../../desktop/src/common/theme'
+import { isDarkThemeId, resolveMermaidTheme } from './marktext/theme'
 import type { ViewerLabels } from './viewer'
-import * as themes from '../../desktop/src/renderer/src/util/themeColor'
+import * as themes from './marktext/util/themeColor'
 
 export interface Appearance {
   /** The file name of one of MarkText's themes, without its extension. */

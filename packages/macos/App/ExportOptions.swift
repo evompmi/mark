@@ -149,7 +149,7 @@ struct ExportTheme: Identifiable, Equatable {
   ]
 
   /// Where users put their own.
-  static var folder: URL { URL.applicationSupportDirectory.appending(path: "MarkText Native/themes/export", directoryHint: .isDirectory) }
+  static var folder: URL { AppDelegate.dataFolder.appending(path: "themes/export", directoryHint: .isDirectory) }
 
   static func all(in folder: URL = folder) -> [ExportTheme] {
     let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []

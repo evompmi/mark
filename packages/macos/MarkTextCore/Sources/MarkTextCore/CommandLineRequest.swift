@@ -1,13 +1,13 @@
 import Foundation
 
-/// What the `marktext` command was asked to do.
+/// What the `mark` command was asked to do.
 public enum CommandLineRequest: Equatable {
   case help
   case version
   case open([URL], newWindow: Bool, readOnly: Bool)
 
   public static let usage = """
-    Usage: marktext [options] [path ...]
+    Usage: mark [options] [path ...]
 
     Opens Markdown files, and folders in the sidebar.
 
@@ -32,7 +32,7 @@ public enum CommandLineRequest: Equatable {
       case "--version": return .version
       case "-n", "--new-window": newWindow = true
       case "--read-only": readOnly = true
-      case _ where argument.hasPrefix("-"): throw ToolError(message: "Unknown option “\(argument)”. Try “marktext --help”.")
+      case _ where argument.hasPrefix("-"): throw ToolError(message: "Unknown option “\(argument)”. Try “mark --help”.")
       default: paths.append(argument)
       }
     }

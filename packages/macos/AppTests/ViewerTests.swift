@@ -2,7 +2,7 @@ import AppKit
 import MarkTextCore
 import Testing
 
-@testable import MarkTextNative
+@testable import Mark
 
 /// The image and diagram viewer, and other small features.
 extension AppTests {

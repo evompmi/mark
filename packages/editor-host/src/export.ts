@@ -1,6 +1,6 @@
 import type { Muya } from '@muyajs/core'
-import { exportStyledHTML, type HeaderFooterPart } from '../../desktop/src/renderer/src/util/exportHtml'
-import { getCssForOptions, type PdfCssOptions } from '../../desktop/src/renderer/src/util/pdf'
+import { exportStyledHTML, type HeaderFooterPart } from './marktext/util/exportHtml'
+import { getCssForOptions, type PdfCssOptions } from './marktext/util/pdf'
 
 export interface ExportOptions extends PdfCssOptions {
   type: 'pdf' | 'print' | 'styledHtml'
@@ -16,7 +16,7 @@ export interface ExportOptions extends PdfCssOptions {
 }
 
 declare global {
-  /** What the desktop app's modules expect from its preload script. */
+  /** What MarkText's modules (`marktext/`) expect from its preload script. */
   interface Window {
     electron?: { process: { platform: string } }
     path: { join: (...parts: string[]) => string }

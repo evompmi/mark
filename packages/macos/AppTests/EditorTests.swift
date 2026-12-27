@@ -3,7 +3,7 @@ import MarkTextCore
 import Testing
 import WebKit
 
-@testable import MarkTextNative
+@testable import Mark
 
 extension AppTests {
 @MainActor @Suite(.serialized) final class EditorTests: AppTestCase {

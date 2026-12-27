@@ -3,7 +3,7 @@ import MarkTextCore
 import PDFKit
 import Testing
 
-@testable import MarkTextNative
+@testable import Mark
 
 extension AppTests {
 @MainActor @Suite(.serialized) final class ExportTests: AppTestCase {
