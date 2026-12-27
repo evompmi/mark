@@ -63,6 +63,14 @@ import Observation
     insert(tab)
   }
 
+  /// Opens text that isn't in any Markdown file yet.
+  func addTab(withUnsaved markdown: String) {
+    var saved = SavedTab(id: UUID(), url: nil)
+    let format = EditorOptions.newDocument
+    saved.draft = SavedDraft(markdown: markdown, format: format, savedText: "", savedMarkdown: "", savedFormat: format, fingerprint: nil)
+    insert(DocumentModel(files: files, restoring: saved))
+  }
+
   /// Returns `nil` if a later preview took over while this one was loading.
   func open(_ url: URL, asPreview: Bool = false) async throws -> DocumentModel? {
     lastPreview += 1
@@ -98,7 +106,7 @@ import Observation
   private func insert(_ tab: DocumentModel) {
     tab.modes = modes
     // An unused empty tab, or the previous preview, makes way for the new one.
-    let replaced = current?.isBlank == true && tab.url != nil ? current : tab.isPreview ? tabs.first { $0.isPreview } : nil
+    let replaced = current?.isBlank == true && !tab.isBlank ? current : tab.isPreview ? tabs.first { $0.isPreview } : nil
     if let index = tabs.firstIndex(where: { $0 === replaced }) {
       tabs[index] = tab
     } else {

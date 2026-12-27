@@ -256,6 +256,9 @@ private struct NoticeBar: View {
         }
         .controlSize(.small)
       }
+      if case .reveal(let file) = notice.action {
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.controlSize(.small)
+      }
       Button("Dismiss", systemImage: "xmark", action: document.dismissNotice).labelStyle(.iconOnly).buttonStyle(.borderless)
     }
     .font(.callout)

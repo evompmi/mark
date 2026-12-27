@@ -108,7 +108,14 @@ private struct SettingRow: View {
       LabeledContent {
         HStack {
           Text(preferences.string(setting.id).isEmpty ? "None" : preferences.string(setting.id)).lineLimit(1).truncationMode(.middle)
-          Button("Choose…", action: chooseFolder)
+          Button("Choose…") { choose(isFolder: true) }
+        }
+      } label: { label }
+    case .path(let isFolder, let prompt):
+      LabeledContent {
+        HStack {
+          TextField(setting.title, text: text, prompt: Text(prompt)).labelsHidden()
+          Button("Choose…") { choose(isFolder: isFolder) }
         }
       } label: { label }
     case .theme(let isDark): ThemePicker(title: setting.title, isDark: isDark, selection: text)
@@ -130,10 +137,11 @@ private struct SettingRow: View {
     }
   }
 
-  private func chooseFolder() {
+  private func choose(isFolder: Bool) {
     let panel = NSOpenPanel()
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
+    panel.canChooseDirectories = isFolder
+    panel.canChooseFiles = !isFolder
+    panel.canCreateDirectories = isFolder
     Task { if await panel.begin() == .OK, let url = panel.url { preferences[setting.id] = url.path } }
   }
 }

@@ -18,7 +18,12 @@ import Observation
     let url = Bundle.main.url(forResource: "DefaultPreferences", withExtension: "json")!
     let shared = try! JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
     // Settings that MarkText lacks, or whose default suits this app better.
-    return shared.merging(["cjkEmphasis": true, "showHiddenFiles": false, "tocPosition": "right"]) { $1 }
+    let own: [String: Any] = [
+      "cjkEmphasis": true, "showHiddenFiles": false, "tocPosition": "right",
+      // MarkText keeps these in another file. Without a folder, `ImageStore.defaultFolder` is used.
+      "imageFolderPath": "", "currentUploader": "picgo", "cliScript": "",
+    ]
+    return shared.merging(own) { $1 }
   }()
 
   subscript(key: String) -> Any? {

@@ -58,6 +58,8 @@ enum EditorError: LocalizedError {
   func editorDidChange(headings: [Heading])
   func editorDidChange(activeHeading: String?)
   func editorDidChange(search: SearchState)
+  /// Returns what the document should refer to.
+  func editorStore(image: String) async throws -> String
 }
 
 /// Runs Muya in a web view. This is the only type that talks to JavaScript.
@@ -200,6 +202,15 @@ final class EditorBridge: NSObject {
     return try change(from: reply, id: id)
   }
 
+  /// - Parameter options: See `ExportOptions.payload`.
+  func exportHTML(_ options: [String: Any]) async throws -> String {
+    await waitForTypedKeys()
+    guard let html = try await call("return window.host.exportHtml(options)", ["options": options]) as? String else {
+      throw EditorError.notResponding
+    }
+    return html
+  }
+
   func reloadImages() { send("window.host.reloadImages()") }
   func undo() { send("window.host.undo()") }
   func redo() { send("window.host.redo()") }
@@ -280,7 +291,7 @@ extension EditorBridge: WKScriptMessageHandlerWithReply {
       let files = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
       return (files?.first { LocalImageScheme.imageType(of: $0) != nil }?.path ?? "", nil)
     case "storeImage":
-      do { return (try ImageStore.store(text("src")), nil) } catch { return (nil, error.localizedDescription) }
+      do { return (try await delegate?.editorStore(image: text("src")), nil) } catch { return (nil, error.localizedDescription) }
     case "chooseImage":
       return (await ImageStore.choose(in: webView.window), nil)
     case "completeImagePath":

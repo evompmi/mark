@@ -163,10 +163,11 @@ final class WorkspaceWindowController: NSWindowController {
     if !asPreview { NSDocumentController.shared.noteNewRecentDocumentURL(url) }
   }
 
-  private func prepareTabs() {
+  func prepareTabs() {
     for tab in workspace.tabs {
       tab.onOpenLink = { [weak self, weak tab] in if let self, let tab { open(link: $0, from: tab) } }
       tab.onOpenDocuments = { [weak self] in self?.open($0) }
+      tab.folderRoots = { [weak self] in self?.workspace.folders.roots.map(\.url) ?? [] }
       tab.onWakeFailure = { [weak self, weak tab] in if let self, let tab { wakeDidFail(tab, $0) } }
     }
   }
@@ -232,7 +233,7 @@ final class WorkspaceWindowController: NSWindowController {
   }
 
   /// Index of the chosen button.
-  private func ask(_ title: String, _ detail: String, _ buttons: [String], destructive: Int? = nil) async -> Int {
+  func ask(_ title: String, _ detail: String, _ buttons: [String], destructive: Int? = nil) async -> Int {
     let alert = NSAlert()
     alert.messageText = title
     alert.informativeText = detail
@@ -618,7 +619,8 @@ extension WorkspaceWindowController: NSMenuItemValidation {
       return canEdit && focusedField == nil && !workspace.modes.isSource
     case #selector(toggleFocusMode), #selector(toggleTypewriterMode): return !workspace.modes.isSource
     case #selector(saveDocument), #selector(showReplace): return canEdit
-    case #selector(saveDocumentAs), #selector(showFind), #selector(findNext), #selector(findPrevious), #selector(toggleReadingMode):
+    case #selector(saveDocumentAs), #selector(showFind), #selector(findNext), #selector(findPrevious), #selector(toggleReadingMode),
+      #selector(exportHTML), #selector(exportPDF), #selector(printDocument), #selector(convertWithPandoc):
       return workspace.current != nil
     case #selector(renameDocument), #selector(revealCurrentTab): return workspace.current?.url != nil
     case #selector(selectNextTab), #selector(selectPreviousTab): return workspace.tabs.count > 1

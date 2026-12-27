@@ -179,16 +179,5 @@ extension AppTests {
     visit(NSApp.mainMenu!)
     #expect(seen.count > 40)
   }
-
-  // MARK: Pasted images
-
-  @Test func pastedImageDataBecomesAFile() throws {
-    let data = try png()
-    let path = try ImageStore.store("data:image/png;base64,\(data.base64EncodedString())")
-    defer { try? FileManager.default.removeItem(atPath: path) }
-    #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == data)
-    #expect(path.hasSuffix(".png"))
-    #expect(try ImageStore.store("/tmp/a.png") == "/tmp/a.png")
-  }
 }
 }

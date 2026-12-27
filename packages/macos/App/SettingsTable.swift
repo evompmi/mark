@@ -1,3 +1,4 @@
+import Foundation
 import MarkTextCore
 
 /// One line of the settings window.
@@ -16,6 +17,8 @@ struct Setting: Identifiable {
     case lines(prompt: String)
     case font
     case folder
+    /// A path that can also be typed.
+    case path(isFolder: Bool, prompt: String)
     case theme(dark: Bool?)
   }
 
@@ -39,6 +42,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   case editing = "Editing"
   case files = "Files & Saving"
   case markdown = "Markdown"
+  case images = "Images"
   case shortcuts = "Shortcuts"
 
   var id: String { rawValue }
@@ -50,6 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .editing: "pencil"
     case .files: "doc"
     case .markdown: "number"
+    case .images: "photo"
     case .shortcuts: "command"
     }
   }
@@ -183,6 +188,43 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             .toggle("autoGuessEncoding", "Detect the encoding of files"),
             .choice("trimTrailingNewline", "Empty lines at the end", [("Remove", 0), ("Keep one", 1), ("As in the file", 2), ("Don’t change", 3)]),
           ]),
+        SettingsSection(
+          title: "Export",
+          settings: [.toggle("showPandocConvert", "Show “Convert with Pandoc” in the File menu", note: "For Word, EPUB, LaTeX and other formats.")]),
+      ]
+    case .images:
+      [
+        SettingsSection(
+          title: "Inserting",
+          settings: [
+            .choice(
+              "imageInsertAction", "When a picture is pasted or dropped", [("Keep its path", "path"), ("Copy it to a folder", "folder"), ("Upload it", "upload")],
+              note: "A picture without a file, such as a screenshot, is always copied or uploaded.")
+          ]),
+        SettingsSection(
+          title: "Uploading",
+          settings: [
+            .choice(
+              "currentUploader", "Upload with", [("PicGo-Core", "picgo"), ("A script", "cliScript")],
+              note: "If an upload fails, the picture is copied to a folder.", when: ("imageInsertAction", "upload")),
+            Setting(
+              id: "cliScript", title: "Script", note: "It gets the picture’s path, and prints the address.",
+              kind: .path(isFolder: false, prompt: "/path/to/script"), condition: ("currentUploader", "cliScript")),
+          ]),
+        SettingsSection(
+          title: "Folders",
+          settings: [
+            Setting(
+              id: "imageFolderPath", title: "Image folder", note: "${filename} stands for the document’s name.",
+              kind: .path(isFolder: true, prompt: (ImageStore.defaultFolder.path as NSString).abbreviatingWithTildeInPath)),
+            .toggle("imagePreferRelativeDirectory", "Prefer a folder near the document", note: "Once the document is saved."),
+            .choice(
+              "imageRelativeDirectoryBase", "Starting from", [("The document’s folder", "file"), ("The folder in the sidebar", "folder")],
+              when: ("imagePreferRelativeDirectory", true)),
+            Setting(
+              id: "imageRelativeDirectoryName", title: "Folder name", note: "${filename} stands for the document’s name.",
+              kind: .text(prompt: "assets"), condition: ("imagePreferRelativeDirectory", true)),
+          ]),
       ]
     // These come from the menus.
     case .shortcuts: []
@@ -246,8 +288,10 @@ extension Setting {
     Setting(id: id, title: title, note: note, kind: .toggle, condition: condition.map { (key: $0.0, value: $0.1) })
   }
 
-  static func choice(_ id: String, _ title: String, _ options: [(String, AnyHashable)], note: String? = nil) -> Setting {
-    Setting(id: id, title: title, note: note, kind: .choice(options.map { Option(title: $0.0, value: $0.1) }))
+  static func choice(_ id: String, _ title: String, _ options: [(String, AnyHashable)], note: String? = nil, when condition: (String, AnyHashable)? = nil) -> Setting {
+    Setting(
+      id: id, title: title, note: note, kind: .choice(options.map { Option(title: $0.0, value: $0.1) }),
+      condition: condition.map { (key: $0.0, value: $0.1) })
   }
 
   static func number(

@@ -3,7 +3,10 @@ import MarkTextCore
 import Observation
 
 struct Notice: Equatable {
-  enum Action { case resolveConflict }
+  enum Action: Equatable {
+    case resolveConflict
+    case reveal(URL)
+  }
 
   var text: String
   var action: Action?
@@ -17,6 +20,8 @@ struct Notice: Equatable {
   @ObservationIgnored private(set) var bridge: EditorBridge?
   @ObservationIgnored var onOpenLink: (String) -> Void = { _ in }
   @ObservationIgnored var onOpenDocuments: ([URL]) -> Void = { _ in }
+  /// The folders in the window's sidebar.
+  @ObservationIgnored var folderRoots: () -> [URL] = { [] }
   @ObservationIgnored var onWakeFailure: (any Error) -> Void = { _ in }
   /// Used to decide which documents may sleep.
   @ObservationIgnored var lastShown = ContinuousClock.now
@@ -388,6 +393,9 @@ struct Notice: Equatable {
 
   func dismissNotice() { notice = nil }
 
+  /// Shows a message, unless the user still has to answer a question.
+  func inform(_ message: Notice) { if notice?.action != .resolveConflict { notice = message } }
+
   /// Waits for a pause in the typing, but not for long: this text is what a crash leaves.
   private func scheduleRefresh() {
     let deadline = refreshDeadline ?? .now + .seconds(2)
@@ -540,6 +548,12 @@ extension DocumentModel: EditorBridgeDelegate {
   func editorDidChange(headings: [Heading]) { self.headings = headings }
   func editorDidChange(activeHeading: String?) { self.activeHeading = activeHeading }
   func editorDidChange(search: SearchState) { self.search = search }
+
+  func editorStore(image: String) async throws -> String {
+    try await ImageStore.store(image, in: ImageStore.Place(document: url, roots: folderRoots())) { reason in
+      inform(Notice(text: "The picture couldn’t be uploaded, so it was copied to a folder. \(reason)"))
+    }
+  }
 }
 
 extension String {

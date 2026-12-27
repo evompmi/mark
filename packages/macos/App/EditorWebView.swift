@@ -35,7 +35,7 @@ final class EditorWebView: WKWebView {
 
   override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
     let files = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-    let documents = files.filter { MarkdownFile.matches($0) }
+    let documents = files.filter { MarkdownFile.matches($0) || Pandoc.canImport($0) }
     if !documents.isEmpty {
       openDocuments(documents)
       return true

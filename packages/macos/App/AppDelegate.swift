@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applySettings() async {
     ThemeModel.shared.current = Theme.chosen
     Shortcuts.apply()
+    MainMenu.applySettings()
     windows.forEach { $0.settingsDidChange() }
     EditorBridge.settingsDidChange()
     let options = EditorOptions.engine
@@ -155,9 +156,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let front = windows.first { $0.window === NSApp.mainWindow } ?? windows.last ?? addWindow()
     front.window?.makeKeyAndOrderFront(nil)
     var files: [URL] = []
+    var imports: [URL] = []
     for url in urls {
       if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
         if Preferences.shared.bool("openFolderInNewWindow"), !front.isUnused { addWindow().addFolder(url) } else { front.addFolder(url) }
+      } else if Pandoc.canImport(url) {
+        imports.append(url)
       } else if let owner = windows.first(where: { $0 !== front && $0.workspace.tab(for: url) != nil }) {
         owner.openFile(url, asPreview: false)
       } else {
@@ -169,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     front.openFiles(files)
+    if !imports.isEmpty { front.importFiles(imports) }
   }
 
   private func addWindow() -> WorkspaceWindowController {

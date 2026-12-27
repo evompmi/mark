@@ -99,7 +99,7 @@ enum Shortcuts {
       for item in menu.items {
         if let submenu = item.submenu { visit(submenu, path.isEmpty ? submenu.title : path) }
         // The system names some items too, but not in this form.
-        guard let id = item.identifier?.rawValue, id.wholeMatch(of: /[a-z]+\.[A-Za-z0-9-]+/) != nil else { continue }
+        guard let id = item.identifier?.rawValue, id.wholeMatch(of: /[a-z]+(\.[A-Za-z0-9-]+)+/) != nil else { continue }
         let title = item.isHidden ? "\(item.title) (Second Shortcut)" : item.title
         entries.append(Entry(id: id, title: title.replacing("…", with: ""), menu: path, item: item))
         defaults[id] = Shortcut(item)

@@ -1,4 +1,5 @@
 import AppKit
+import MarkTextCore
 
 /// The menu bar. Commands have MarkText's names (`common/commands/constants.ts`), and its shortcuts
 /// for macOS (`keybindingsDarwin.ts`) unless the user chose others.
@@ -55,8 +56,26 @@ enum MainMenu {
     menu.add("file.toggle-auto-save", "Auto Save", #selector(AppDelegate.toggleAutosave(_:)))
     menu.add("file.reveal-in-sidebar", "Show in Sidebar", #selector(WorkspaceWindowController.revealCurrentTab(_:)))
     menu.add("file.rename-file", "Rename…", #selector(WorkspaceWindowController.renameDocument(_:)))
+    menu.addItem(.separator())
+    menu.add("file.import-file", "Import…", #selector(WorkspaceWindowController.importDocument(_:)))
+    let export = NSMenu(title: "Export")
+    export.add("file.export-file-html", "HTML…", #selector(WorkspaceWindowController.exportHTML(_:)))
+    export.add("file.export-file.pdf", "PDF…", #selector(WorkspaceWindowController.exportPDF(_:)), "e", [.control, .option])
+    menu.add(export)
+    let convert = NSMenu(title: "Convert with Pandoc")
+    for format in Pandoc.formats {
+      convert.add("", "\(format.name) (.\(format.fileExtension))…", #selector(WorkspaceWindowController.convertWithPandoc(_:)), value: format.id)
+    }
+    menu.add(convert)
+    convertItem = menu.items.last
+    applySettings()
+    menu.add("file.print", "Print…", #selector(WorkspaceWindowController.printDocument(_:)))
     return menu
   }
+
+  private static var convertItem: NSMenuItem?
+
+  static func applySettings() { convertItem?.isHidden = !Preferences.shared.bool("showPandocConvert") }
 
   private static var editMenu: NSMenu {
     let menu = NSMenu(title: "Edit")

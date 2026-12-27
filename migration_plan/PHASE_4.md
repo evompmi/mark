@@ -5,9 +5,9 @@ Too large to try in one go, so it is split into parts.
 | Part | Contents | Status |
 | --- | --- | --- |
 | 4a | Settings, themes, focus and typewriter modes, zoom | Done, 27 December 2026 |
-| 4b | Source code mode, command palette, custom shortcuts | Built 27 December 2026, waiting for you to try it |
-| 4c | HTML and PDF export, printing, Pandoc, copying and uploading images | Next |
-| 4d | Languages, command line, always on top, screenshots, image and diagram viewer, remaining items | |
+| 4b | Source code mode, command palette, custom shortcuts | Done, 27 December 2026 |
+| 4c | HTML and PDF export, printing, Pandoc, copying and uploading images | Built 27 December 2026, waiting for you to try it |
+| 4d | Languages, command line, always on top, screenshots, image and diagram viewer, remaining items | Next |
 
 ## 4a
 
@@ -49,3 +49,27 @@ A key typed at the moment a setting changed could count as already saved. The pa
 ### Tests
 
 App tests now keep their settings in memory. Before, they read the user's own, so choosing a theme could make them fail.
+
+## 4c
+
+- **File > Export > HTML… and PDF…** (⌃⌥E), and **File > Print…**. A sheet asks for MarkText's options: page, margins, theme, font, numbered headings, header and footer, table of contents. They are remembered.
+- **PDFs** have bookmarks from the headings, working links, and the header and footer on every page.
+- **Your own export themes** are CSS files in `~/Library/Application Support/MarkText Native/themes/export`. The folder button in the sheet opens it.
+- **File > Import…** opens Word, HTML, EPUB and other files as new Markdown documents. Dropping such a file on the window does the same. Needs Pandoc.
+- **File > Convert with Pandoc** exports to nine formats. As in MarkText, it only shows once it is switched on (Settings > Files & Saving).
+- **Settings > Images:** keep the path, copy to a folder, or upload with PicGo or your own script.
+
+### Differences from MarkText
+
+- Long lines in code blocks wrap in PDFs and on paper, so nothing is cut off.
+- An export can't replace any open document, not only the one being exported.
+- An HTML page without a title of its own gets the document's name.
+- Printing lays the pages out for the Mac's default paper size. Another size chosen in the print dialog scales the pages down if needed.
+
+### Not tested with the real programs
+
+Pandoc and PicGo aren't installed on this Mac. The tests use small scripts in their place, which check what is passed to them and what is done with the answer.
+
+### What WebKit lacks
+
+WebKit has no bookmarks, repeats no header or footer reliably, and ignores the rule that keeps a heading with its text. `PDFRenderer.swift` adds these: it marks the headings and links before printing, and draws the pages again with what it found.

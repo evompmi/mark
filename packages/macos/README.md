@@ -31,3 +31,6 @@ Rules to keep:
 - Settings are listed in `App/SettingsTable.swift`, under MarkText's names. Defaults come from `App/DefaultPreferences.json`.
 - Commands and their shortcuts are listed in `App/MainMenu.swift`, also under MarkText's names. The command palette and the shortcut settings read them from there.
 - New properties of `SavedWindow` and `SavedTab` must be optional, or older session files can't be read.
+- `PDFRenderer` prints in a web view of its own, without scripts from the document. WebKit loses links that are nested, have no height or are inside partly transparent blocks.
+- The page reuses the desktop app's export code (`../editor-host/src/export.ts`), so changes to `exportHtml.ts` and `pdf.ts` there also change this app.
+- Run other programs through `CommandLineTool`. Apps don't get the `PATH` from the user's shell.

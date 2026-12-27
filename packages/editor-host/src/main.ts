@@ -28,6 +28,7 @@ import {
   TOP_LEVEL_HEADINGS_SELECTOR
 } from '../../desktop/src/renderer/src/util/tocNavigation'
 import { type Appearance, applyStyles, themeOptions } from './appearance'
+import type { ExportOptions } from './export'
 import { type Heading, request, type SearchState } from './bridge'
 import { samePlace, type SearchOptions, SourceEditor, type SourceState } from './source'
 import './style.css'
@@ -566,6 +567,13 @@ const host = {
   },
 
   keysSeen: () => keysSeen,
+
+  /** The document as a complete HTML file. */
+  async exportHtml(options: ExportOptions): Promise<string> {
+    if (!muya) throw new Error('No document is loaded.')
+    const { exportHtml } = await import('./export')
+    return exportHtml(muya, snapshot().markdown, options)
+  },
 
   /** After Save As, relative images start from the new folder. */
   setDirectory(directory: string) {

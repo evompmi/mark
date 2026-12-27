@@ -91,6 +91,19 @@ enum EditorOptions {
     return options
   }
 
+  static var pandocSyntax: Pandoc.Syntax {
+    var syntax = Pandoc.Syntax()
+    syntax.alerts = preferences.bool("githubAlerts")
+    syntax.superSubScript = preferences.bool("superSubScript")
+    syntax.footnotes = preferences.bool("footnote")
+    syntax.mathDollars = preferences.bool("texMathDollars")
+    syntax.mathGfm = preferences.bool("texMathGfm")
+    syntax.mathSingleBackslash = preferences.bool("texMathSingleBackslash")
+    syntax.mathDoubleBackslash = preferences.bool("texMathDoubleBackslash")
+    syntax.fancyLists = preferences.bool("fancyLists")
+    return syntax
+  }
+
   // MARK: Folders
 
   static var searchScope: SearchScope {
